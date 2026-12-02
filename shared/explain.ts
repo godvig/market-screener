@@ -36,7 +36,11 @@ export interface ScoreWhy {
   criteria: CriterionWhy[];
   /** Criteria the stock has no value for, and what the list average would have given. */
   missing: CriterionWhy[];
+  /** Own assessments not filled in yet: left out of the score, not missing data. */
+  unassessed: CriterionWhy[];
 }
+
+const isManual = (r: CriterionWhy) => r.criterion.metric.startsWith("manual.");
 
 const median = (xs: number[]) => {
   if (!xs.length) return null;
@@ -83,6 +87,7 @@ export function explainScore(card: Scorecard, src: MetricSource, peers: MetricSo
     criteria: rows
       .filter((r) => r.value != null)
       .sort((a, b) => Math.abs(b.effect ?? 0) - Math.abs(a.effect ?? 0) || b.max - a.max),
-    missing: rows.filter((r) => r.value == null).sort((a, b) => b.max - a.max),
+    missing: rows.filter((r) => r.value == null && !isManual(r)).sort((a, b) => b.max - a.max),
+    unassessed: rows.filter((r) => r.value == null && isManual(r)),
   };
 }

@@ -751,3 +751,37 @@ tbody tr.treble:hover > td { background: color-mix(in srgb, var(--brass-soft) 75
 /* Treble history on the stock page */
 .treble-block { display: flex; flex-direction: column; gap: 6px; align-self: center; }
 .treble-history { list-style: none; margin: 0; padding: 0; font-size: 13px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
+
+/* Clarity: dividend card left out, demo note, legend */
+.sb-skip { background: transparent; color: var(--muted); border: 1px dashed var(--border); font-size: 11px; font-weight: 500; white-space: nowrap; }
+.demo-banner { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; background: var(--card); border-color: var(--border); color: var(--muted); font-size: 13px; }
+.demo-banner strong { color: var(--text); }
+.demo-text { flex: 1; min-width: 0; }
+.demo-close, .legend-close { flex: none; width: 28px; height: 28px; padding: 0; border: none; background: none; color: var(--muted); font-size: 18px; line-height: 1; }
+.demo-close:hover, .legend-close:hover { color: var(--text); }
+.legend-toggle { font-weight: 700; }
+.legend { position: fixed; z-index: 30; top: 60px; right: 16px; width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 80px); overflow-y: auto; padding: 12px 14px; background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); font-size: 14px; }
+.legend:focus { outline: none; }
+.legend-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.legend dl { display: grid; grid-template-columns: 112px 1fr; gap: 10px 12px; align-items: center; margin: 0 0 10px; }
+.legend dt { display: flex; justify-content: center; gap: 4px; }
+.legend dd { margin: 0; line-height: 1.4; }
+.legend .treble-mark { margin: 0; }
+.legend-word { font-size: 12px; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; }
+.legend p { margin: 0; }
+@media (max-width: 760px) {
+  .demo-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .legend { top: auto; bottom: 0; right: 0; left: 0; width: auto; max-height: 75vh; border-radius: 12px 12px 0 0; }
+  .legend dl { grid-template-columns: 104px 1fr; }
+  .legend-badges .badge-score { min-width: 0; padding-inline: 5px; }
+}
+@media (max-width: 760px) {
+  /* Room for the "?" button on one row: the demo note already says "Demo". */
+  main > header { gap: 6px; }
+  main:has(> .demo-banner) > header .badge { display: none; }
+  main > header .theme-toggle { width: 32px; }
+}
+@media (max-width: 380px) {
+  main > header h1 { font-size: 16px; }
+  main > header > button:not(.menu-btn, .theme-toggle) { padding-inline: 8px; }
+}

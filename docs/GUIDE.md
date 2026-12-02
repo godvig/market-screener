@@ -108,7 +108,9 @@ A criterion with a single threshold (e.g. growth ≥ 10 % in *Tillväxt*) gets h
 **2. Minimum coverage.** A score is "points scored ÷ points available on the criteria that had data". That is fair when one or two figures are missing, but with 8 of 18 figures a company can show 70 on thin evidence. So:
 
 - Coverage is measured **by points, not by number of criteria**: a criterion with weight 3 counts three times as much as one with weight 1.
-- If less than **60 %** of the scorecard's points have data, **no score is shown**. The badge is greyed out (`–` with e.g. `6/18`), the row sorts last, and the tooltip and the stock page say what the score would have been on the figures that exist.
+- If less than **60 %** of the scorecard's points have data, **no score is shown**. The badge is a grey `–` with a red coverage bar, the row sorts last, and the tooltip and the stock page say what the score would have been on the figures that exist.
+- **Your own assessments don't count as missing** until you make them. A criterion fed by an assessment you haven't filled in (such as the sector and industry trend in *Sundhet*) is left out of both the score and the coverage; once filled in, it counts like any other figure.
+- **No dividend is not missing data either.** For a company that pays none, the dividend scorecards show a dashed `no div.` badge instead of a red score, and the treble is judged without them.
 - The limit can be set to 40, 50, 60, 75 or 90 %, or switched off.
 
 ### Which scorecards can the data sources fill?
@@ -117,7 +119,7 @@ Best case per source: the share of each scorecard's points that the source *can*
 
 | Scorecard | Yahoo | Börsdata | What Yahoo lacks |
 |---|---|---|---|
-| Sundhet (both weight profiles) | 95 % | 95 % | – (the rest is your own two trend assessments) |
+| Sundhet (both weight profiles) | 100 % | 100 % | – (your two trend assessments count only once filled in) |
 | Kvalitet & värdering | 100 % | 100 % | – |
 | Key Metrics | 100 % | 100 % | – |
 | Utdelning | 75 % | 100 % | 5- and 10-year earnings growth |

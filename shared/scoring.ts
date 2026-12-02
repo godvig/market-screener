@@ -77,7 +77,10 @@ export interface ScoreResult {
   /** False when coverage is below the minimum. */
   sufficient: boolean;
   covered: number;
+  /** Criteria that count towards coverage: all of them except own assessments not filled in yet. */
   total: number;
+  /** Own assessments (manual.*) not filled in yet. Left out of the score and of the coverage. */
+  unassessed: CriterionResult[];
   details: CriterionResult[];
 }
 
@@ -179,9 +182,16 @@ export function scoreCriterion(c: Criterion, value: number | null, smooth = DEFA
   return { criterion: c, value, tier, points: points * (c.weight ?? 1), max };
 }
 
+/** An own assessment, filled in by hand on the stock page. */
+const isManual = (c: Criterion) => c.metric.startsWith("manual.");
+
 export function score(card: Scorecard, src: MetricSource, options: ScoreOptions = {}): ScoreResult {
   const { smooth, minCoverage } = { ...DEFAULT_SCORING, ...options };
-  const details = card.criteria.map((c) => scoreCriterion(c, metricValue(src, c.metric), smooth));
+  const all = card.criteria.map((c) => scoreCriterion(c, metricValue(src, c.metric), smooth));
+  // An own assessment the user has not made yet is not missing data: it would
+  // otherwise pull coverage down on every stock until filled in by hand.
+  const unassessed = all.filter((d) => d.value == null && isManual(d.criterion));
+  const details = all.filter((d) => !unassessed.includes(d));
   const had = details.filter((d) => d.points != null);
   const points = had.reduce((a, d) => a + d.points!, 0);
   const max = had.reduce((a, d) => a + d.max, 0);
@@ -204,7 +214,8 @@ export function score(card: Scorecard, src: MetricSource, options: ScoreOptions 
     sufficient,
     covered: had.length,
     total: details.length,
-    details,
+    unassessed,
+    details: all,
   };
 }
 
@@ -491,13 +502,18 @@ export const SCORECARD_BY_ID = new Map(SCORECARDS.map((s) => [s.id, s]));
 export const CORE_SCORECARD_IDS = ["sundhet", "quality", "dividend"] as const;
 
 /** Colour band for a 0–100 score. */
-export const scoreBand = (pct: number | null) => (pct == null ? null : pct >= 67 ? "good" : pct >= 34 ? "ok" : "bad");
+/** Lowest score in the green and the yellow band. */
+export const BANDS = { good: 67, ok: 34 } as const;
+export const scoreBand = (pct: number | null) => (pct == null ? null : pct >= BANDS.good ? "good" : pct >= BANDS.ok ? "ok" : "bad");
 
 /** Scorecards about the dividend: skipped in a treble for a company that pays none. */
 const DIVIDEND_CARDS = new Set(["dividend", "divGrowth"]);
 
 /** False when the company pays no dividend (a yield of zero, or none reported). */
 export const paysDividend = (source: MetricSource): boolean => (metricValue(source, "dividendYield") ?? 0) > 0;
+
+/** True for a dividend scorecard on a company that pays none: shown greyed out and left out of the treble. */
+export const skipsCard = (card: Scorecard, source: MetricSource): boolean => DIVIDEND_CARDS.has(card.id) && !paysDividend(source);
 
 /**
  * A "treble": the stock scores green on every given scorecard, each with
@@ -506,7 +522,7 @@ export const paysDividend = (source: MetricSource): boolean => (metricValue(sour
  * so a reinvesting compounder can still make it.
  */
 export function treble(cards: Scorecard[], source: MetricSource, opts?: ScoreOptions): boolean {
-  const judged = paysDividend(source) ? cards : cards.filter((c) => !DIVIDEND_CARDS.has(c.id));
+  const judged = cards.filter((c) => !skipsCard(c, source));
   return judged.length > 0 && judged.every((card) => {
     const s = score(card, source, opts);
     return s.sufficient && scoreBand(s.pct) === "good";

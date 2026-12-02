@@ -97,6 +97,11 @@ export function WhyPanel({ row, peers, ctx, listName, initialCard, onShowAll }: 
             {why.missing.length > 3 && ` +${why.missing.length - 3}`}
           </span>
         )}
+        {why.unassessed.length > 0 && (
+          <span className="muted" title="Left out of the score until you fill them in under My notes.">
+            Not assessed yet: {why.unassessed.map((m) => criterionName(m.criterion)).join(", ")}
+          </span>
+        )}
         <button className="link" onClick={onShowAll}>
           Full breakdown →
         </button>

@@ -2,6 +2,13 @@
 
 Notable changes, newest first.
 
+## 2026-12-02 – Clearer marks
+
+- **Legend:** a "?" button (or the ? key) explains the treble marker, the score colours, the coverage bar, greyed-out scores and the new `no div.` badge. Until now these lived only in hover tooltips, which a phone never shows.
+- **No dividend, no red score:** for a company that pays none, the dividend scorecards show a dashed `no div.` badge instead of a red score, matching how the treble already judged them. They sort last and don't count against the column's data coverage.
+- **Own assessments no longer count as missing data** until you fill them in. *Sundhet*'s two trend assessments used to lower its coverage on every stock, so nearly every Sundhet score carried a coverage bar. Coverage can therefore rise, and a stock just under the 60 % limit may now get a score.
+- The demo note is shorter, neutral in colour and can be closed.
+
 ## 2026-11-25 – Visit counting on the demo
 
 - The hosted demo counts page loads anonymously with GoatCounter, to see whether anyone finds it and from where. One request per load, no cookies, no third-party script; list names and stock symbols are never sent. A local install or a fork sends nothing, and neither does a browser with Do Not Track or Global Privacy Control on.

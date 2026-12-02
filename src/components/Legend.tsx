@@ -1,0 +1,101 @@
+import { useEffect, useRef } from "react";
+import { BANDS } from "../../shared/scoring";
+import { coreCards, coreNames, type Ctx } from "../columns";
+import { TrebleIcon } from "./WatchlistTable";
+
+/**
+ * What the marks in the table mean. The same explanations live in hover
+ * tooltips, which a phone never shows, so this is the one place that works
+ * everywhere. Opened with the "?" button or the ? key.
+ */
+export function Legend({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const minCoverage = Math.round((ctx.scoring.minCoverage ?? 0.6) * 100);
+  const withoutDividend = coreCards(ctx).filter((c) => c.id !== "dividend");
+
+  useEffect(() => {
+    ref.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onClick = (e: MouseEvent) => {
+      const t = e.target as HTMLElement;
+      if (!ref.current?.contains(t) && !t.closest(".legend-toggle")) onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onClick);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onClick);
+    };
+  }, [onClose]);
+
+  return (
+    <div className="legend" role="dialog" aria-modal="true" aria-label="What the marks mean" tabIndex={-1} ref={ref}>
+      <div className="legend-head">
+        <strong>What the marks mean</strong>
+        <button className="legend-close" onClick={onClose} aria-label="Close">
+          ×
+        </button>
+      </div>
+      <dl>
+        <dt>
+          <span className="treble-mark">
+            <TrebleIcon size={16} />
+          </span>
+        </dt>
+        <dd>
+          <strong>Treble:</strong> green on {coreNames(ctx)}, each with enough data. A company that pays no dividend is judged on{" "}
+          {coreNames(ctx, withoutDividend)} alone. A starting point for a closer look, not a buy signal.
+        </dd>
+
+        <dt className="legend-badges">
+          <span className="badge-score sb-good">80</span>
+          <span className="badge-score sb-ok">50</span>
+          <span className="badge-score sb-bad">20</span>
+        </dt>
+        <dd>
+          <strong>Score, 0–100:</strong> green from {BANDS.good}, yellow from {BANDS.ok}, red below. Counted on the metrics that had data.
+        </dd>
+
+        <dt>
+          <span className="score">
+            <span className="badge-score sb-good">72</span>
+            <span className="cov-bar">
+              <i style={{ width: "70%" }} />
+            </span>
+          </span>
+        </dt>
+        <dd>
+          <strong>Coverage bar:</strong> how much of the scorecard had data. No bar means all of it.
+        </dd>
+
+        <dt>
+          <span className="score thin">
+            <span className="badge-score sb-none">–</span>
+            <span className="cov-bar">
+              <i style={{ width: "35%" }} />
+            </span>
+          </span>
+        </dt>
+        <dd>
+          <strong>Too little data:</strong> under {minCoverage} % of the scorecard had data, so no score is shown and it never counts as green.
+        </dd>
+
+        <dt>
+          <span className="badge-score sb-skip">no div.</span>
+        </dt>
+        <dd>
+          <strong>No dividend:</strong> the company pays none, so the dividend scorecard is left out instead of counting as red.
+        </dd>
+
+        <dt>
+          <span className="legend-word">Trend</span>
+        </dt>
+        <dd>
+          <strong>Your own assessments</strong> (sector and industry trend) count only once you fill them in under My notes on the stock page. Until then
+          they are left out, not counted as missing.
+        </dd>
+      </dl>
+      <p className="muted small">On a computer, hover a score for the details behind it. Press ? to open or close this.</p>
+    </div>
+  );
+}

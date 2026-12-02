@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { criterionName } from "../metricNames";
 import { MANUAL_LEVELS, type ManualKey, type MetricKey } from "../../shared/metrics";
-import { score, scoreBand } from "../../shared/scoring";
+import { score, scoreBand, skipsCard } from "../../shared/scoring";
 import type { WatchlistRow } from "../../shared/types";
 import { isImportSource } from "../../shared/importMerge";
-import { formatMetric, ImportedMark, sourceOf, sourceOfValue, type Ctx } from "../columns";
+import { formatMetric, ImportedMark, SKIPPED_TITLE, sourceOf, sourceOfValue, type Ctx } from "../columns";
 
 interface Props {
   row: WatchlistRow;
@@ -33,11 +33,18 @@ export function ScorePanel({ row, ctx, onAssess }: Props) {
     <div className="scores">
       {ctx.scorecards.map((card) => {
         const s = score(card, src, ctx.scoring);
+        const skipped = skipsCard(card, src);
         const isOpen = open === card.id;
         return (
           <section key={card.id} className={`score-card ${isOpen ? "open" : ""}`}>
             <button className="score-head" onClick={() => setOpen(isOpen ? null : card.id)} aria-expanded={isOpen}>
-              <span className={`badge-score sb-${scoreBand(s.pct) ?? "none"}`}>{s.pct ?? "–"}</span>
+              {skipped ? (
+                <span className="badge-score sb-skip" title={SKIPPED_TITLE}>
+                  no div.
+                </span>
+              ) : (
+                <span className={`badge-score sb-${scoreBand(s.pct) ?? "none"}`}>{s.pct ?? "–"}</span>
+              )}
               <span className="score-name">
                 <strong>{card.name}</strong>
                 <small className="muted">
@@ -49,6 +56,13 @@ export function ScorePanel({ row, ctx, onAssess }: Props) {
             {isOpen && (
               <div className="score-body">
                 <p className="muted small">{card.description}</p>
+                {skipped && <p className="thin-note small">{SKIPPED_TITLE}</p>}
+                {s.unassessed.length > 0 && (
+                  <p className="muted small">
+                    Not yet assessed by you, so left out of the score and the coverage: {s.unassessed.map((d) => criterionName(d.criterion)).join(", ")}. Fill
+                    them in under My notes.
+                  </p>
+                )}
                 {s.rawPct != null && !s.sufficient && (
                   <p className="thin-note small">
                     Too little data for a score: the metrics below cover {Math.round(s.coverage * 100)} % of the points, and at least{" "}

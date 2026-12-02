@@ -55,4 +55,14 @@ describe("explainScore", () => {
     expect(w.rank).toBe(1);
     expect(w.peerAvg).toBeNull();
   });
+
+  it("lists own assessments not filled in apart from missing data", () => {
+    const withTrend: Scorecard = {
+      ...card,
+      criteria: [...card.criteria, { id: "trend", label: "Trend", metric: "manual.trendSector", tiers: [{ gte: 3, points: 1 }, { points: 0 }] }],
+    };
+    const w = explainScore(withTrend, src({ roic: 20, pe: 30 }), peers, stepped);
+    expect(w.missing.map((m) => m.criterion.id)).toEqual(["nde"]);
+    expect(w.unassessed.map((m) => m.criterion.id)).toEqual(["trend"]);
+  });
 });

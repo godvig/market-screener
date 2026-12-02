@@ -2,7 +2,7 @@
 // (Microsoft row, sheet "Utd.poäng & Sundhetspoäng").
 import { describe, expect, it } from "vitest";
 import { emptyMetrics } from "./analysis";
-import { CORE_SCORECARD_IDS, SCORECARD_BY_ID, paysDividend, score, scoreBand, scoreCriterion, treble, type Criterion } from "./scoring";
+import { CORE_SCORECARD_IDS, SCORECARD_BY_ID, paysDividend, score, skipsCard, scoreBand, scoreCriterion, treble, type Criterion } from "./scoring";
 import type { Fundamentals, Metrics } from "./types";
 
 // Spreadsheet fractions converted to percent.
@@ -183,11 +183,22 @@ describe("minimum coverage", () => {
   });
 
   it("weighs coverage by points, not by number of criteria", () => {
-    // Sundhet: P/E, equity ratio and profit margin weigh 3 each of 37 in total
-    // (31 from the spreadsheet + 2 each for FCF margin, ROIC and net debt/EBITDA).
+    // Sundhet: P/E, equity ratio and profit margin weigh 3 each of 35 in total
+    // (31 from the spreadsheet + 2 each for FCF margin, ROIC and net debt/EBITDA,
+    // minus the two trend assessments, which are not filled in here).
     const r = score(card("sundhet"), src({ pe: 12, equityRatio: 55, profitMargin: 18 }));
-    expect([r.covered, r.total]).toEqual([3, 21]);
-    expect(r.coverage).toBeCloseTo(9 / 37, 5);
+    expect([r.covered, r.total]).toEqual([3, 19]);
+    expect(r.coverage).toBeCloseTo(9 / 35, 5);
+  });
+
+  it("leaves own assessments out of the coverage until they are filled in", () => {
+    const f = { pe: 12, equityRatio: 55, profitMargin: 18 };
+    const blank = score(card("sundhet"), src(f));
+    expect(blank.unassessed.map((d) => d.criterion.metric)).toEqual(["manual.trendSector", "manual.trendIndustry"]);
+    const filled = score(card("sundhet"), src(f, {}, { trendSector: 3, trendIndustry: 0 }));
+    expect(filled.unassessed).toEqual([]);
+    expect([filled.covered, filled.total]).toEqual([5, 21]);
+    expect(filled.coverage).toBeCloseTo(11 / 37, 5);
   });
 
   it("counts the whole range for scales with minus points", () => {
@@ -216,6 +227,12 @@ describe("metric fixes", () => {
 
 describe("treble", () => {
   const core = CORE_SCORECARD_IDS.map(card);
+
+  it("skips the dividend scorecard only for a company that pays none", () => {
+    expect(skipsCard(card("dividend"), src({ ...msft, dividendYield: 0 }))).toBe(true);
+    expect(skipsCard(card("dividend"), src(msft))).toBe(false);
+    expect(skipsCard(card("quality"), src({ ...msft, dividendYield: 0 }))).toBe(false);
+  });
 
   it("needs green on every core scorecard", () => {
     const bands = core.map((c) => scoreBand(score(c, src(msft)).pct));

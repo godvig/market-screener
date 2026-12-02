@@ -13,6 +13,7 @@ import { ColumnPicker } from "./components/ColumnPicker";
 import { DetailPanel } from "./components/DetailPanel";
 import { FixTicker } from "./components/FixTicker";
 import { ImportDialog } from "./components/ImportDialog";
+import { Legend } from "./components/Legend";
 import { LensPicker } from "./components/LensPicker";
 import { ListHeader } from "./components/ListHeader";
 import { ScorecardEditor } from "./components/ScorecardEditor";
@@ -38,6 +39,34 @@ export function App() {
   const [importing, setImporting] = useState<{ fileName: string; table: Cell[][] }>();
   const [menuOpen, setMenuOpen] = useState(false);
   const metricLang = useMetricLang();
+  const [legendOpen, setLegendOpen] = useState(false);
+  const closeLegend = useCallback(() => setLegendOpen(false), []);
+  const [bannerHidden, setBannerHidden] = useState(() => {
+    try {
+      return localStorage.getItem("demoBannerHidden") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const hideBanner = () => {
+    setBannerHidden(true);
+    try {
+      localStorage.setItem("demoBannerHidden", "1");
+    } catch {
+      /* private mode: hidden for this visit only */
+    }
+  };
+  // "?" opens the legend from anywhere, except while typing.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "?" || e.ctrlKey || e.metaKey || e.altKey) return;
+      if ((e.target as HTMLElement | null)?.closest("input, textarea, select, [contenteditable]")) return;
+      e.preventDefault();
+      setLegendOpen((o) => !o);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   useEffect(() => {
     if (!menuOpen) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
@@ -206,14 +235,28 @@ export function App() {
           >
             {metricLang === "sv" ? "SV" : "EN"}
           </button>
+          <button
+            className="theme-toggle legend-toggle"
+            onClick={() => setLegendOpen((o) => !o)}
+            aria-expanded={legendOpen}
+            aria-label="What the marks mean"
+            title="What the marks mean (?)"
+          >
+            ?
+          </button>
           <ThemeToggle />
         </header>
+        {legendOpen && <Legend ctx={ctx} onClose={closeLegend} />}
 
-        {IS_DEMO && (
+        {IS_DEMO && !bannerHidden && (
           <p className="demo-banner">
-            <strong>Demo:</strong> all prices and key figures are made up, not real market data. Your lists are saved
-            only in this browser. <a href="https://github.com/godvig/market-screener">Code on GitHub</a> · Built by{" "}
-            <a href="https://adamenglund.eu/">Adam Englund</a>
+            <span className="demo-text">
+              <strong>Demo</strong> with made-up prices and key figures. Lists stay in this browser.{" "}
+              <a href="https://github.com/godvig/market-screener">Code</a> · <a href="https://adamenglund.eu/">Adam Englund</a>
+            </span>
+            <button className="demo-close" onClick={hideBanner} aria-label="Hide the demo note" title="Hide">
+              ×
+            </button>
           </p>
         )}
 

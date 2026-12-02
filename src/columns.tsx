@@ -4,7 +4,7 @@ import { criterionName, type MetricLang } from "./metricNames";
 import type { ReactNode } from "react";
 import { MANUAL_LEVELS, METRIC_BY_KEY, metricValue, rate, type ManualKey, type MetricKey, type MetricSource, type Rating } from "../shared/metrics";
 import { isImportSource } from "../shared/importMerge";
-import { CORE_SCORECARD_IDS, SCORECARDS, score, scoreBand, treble, type ScoreOptions, type Scorecard } from "../shared/scoring";
+import { CORE_SCORECARD_IDS, SCORECARDS, score, scoreBand, skipsCard, treble, type ScoreOptions, type Scorecard } from "../shared/scoring";
 import type { FundamentalKey, StockMeta, WatchlistRow } from "../shared/types";
 import { HorseIcon, investmentRank } from "./components/HorseIcon";
 import { explainChange, snapshotBefore, treblePeriods, type Snapshot, type TreblePeriod } from "../shared/scoreHistory";
@@ -38,6 +38,8 @@ export interface ColumnDef {
   defaultOn: boolean;
   value: (r: WatchlistRow, ctx: Ctx) => number | string | null;
   render?: (r: WatchlistRow, ctx: Ctx) => ReactNode;
+  /** False for rows where the column does not apply (a dividend score for a company that pays none), so they don't count as missing data. */
+  applies?: (r: WatchlistRow, ctx: Ctx) => boolean;
   align?: "left";
   /** Header text that depends on settings (e.g. "Δ 3M · Sundhet"); falls back to label. */
   header?: (ctx: Ctx) => string;
@@ -143,15 +145,32 @@ function CoverageBar({ coverage }: { coverage: number }) {
   );
 }
 
-/** Names of the criteria that had no data, for a tooltip. */
+const listNames = (names: string[]) => (names.length > 5 ? `${names.slice(0, 5).join(", ")} and ${names.length - 5} more` : names.join(", "));
+
+/** Names of the criteria that had no data, and of own assessments not made yet, for a tooltip. */
 const missingNames = (s: ReturnType<typeof score>) => {
-  const names = s.details.filter((d) => d.value == null).map((d) => criterionName(d.criterion));
-  return names.length ? ` Missing: ${names.length > 5 ? `${names.slice(0, 5).join(", ")} and ${names.length - 5} more` : names.join(", ")}.` : "";
+  const missing = s.details.filter((d) => d.value == null && !s.unassessed.includes(d)).map((d) => criterionName(d.criterion));
+  const open = s.unassessed.map((d) => criterionName(d.criterion));
+  return (
+    (missing.length ? ` Missing: ${listNames(missing)}.` : "") +
+    (open.length ? ` Not yet assessed by you (left out, add on the stock page): ${listNames(open)}.` : "")
+  );
 };
+
+/** Why a dividend scorecard is greyed out for a company that pays none. */
+export const SKIPPED_TITLE = "Pays no dividend, so the dividend scorecard is left out. The treble is judged on the other core scorecards.";
 
 /** Score badge: 0–100, coloured by band, with a coverage bar when data is missing. Greyed out when too little data backs the score. */
 export function ScoreBadge({ card, r, ctx }: { card: Scorecard; r: WatchlistRow; ctx: Ctx }) {
-  const s = score(card, sourceOf(r, ctx), ctx.scoring);
+  const source = sourceOf(r, ctx);
+  if (skipsCard(card, source)) {
+    return (
+      <span className="score skipped" title={`${card.name}: ${SKIPPED_TITLE}`}>
+        <span className="badge-score sb-skip">no div.</span>
+      </span>
+    );
+  }
+  const s = score(card, source, ctx.scoring);
   if (s.rawPct == null) return <span className="muted">–</span>;
   if (!s.sufficient) {
     return (
@@ -201,12 +220,13 @@ export const coreNames = (ctx: Ctx, cards = coreCards(ctx)): string => {
 const scoreCol = (card: Scorecard, defaultOn: boolean): ColumnDef => ({
   id: `score.${card.id}`,
   label: card.name,
-  title: `${card.description} (${card.origin}). 0–100 = points relative to the points possible on the metrics that had data; the bar underneath shows how much of the scorecard had data (none at full coverage). No score is shown when coverage is too low.`,
+  title: `${card.description} (${card.origin}). 0–100 = points relative to the points possible on the metrics that had data; the bar underneath shows how much of the scorecard had data (none at full coverage). No score is shown when coverage is too low. Press ? for a legend.`,
   tier: "extra",
   section: "Scores",
   defaultOn,
-  value: (r, ctx) => score(card, sourceOf(r, ctx), ctx.scoring).pct,
+  value: (r, ctx) => (skipsCard(card, sourceOf(r, ctx)) ? null : score(card, sourceOf(r, ctx), ctx.scoring).pct),
   render: (r, ctx) => <ScoreBadge card={card} r={r} ctx={ctx} />,
+  applies: (r, ctx) => !skipsCard(card, sourceOf(r, ctx)),
 });
 
 const infoCol = (id: "sector" | "niche" | "country", label: string, sv: string): ColumnDef => ({
@@ -543,6 +563,7 @@ export function moveColumn(order: string[], id: string, targetId: string | null,
 
 /** Share of the rows (0–1) that have a value in a column; rows that failed to load count as missing. */
 export function columnCoverage(col: ColumnDef, rows: WatchlistRow[], ctx: Ctx): number | null {
-  if (!rows.length) return null;
-  return rows.filter((r) => !r.error && col.value(r, ctx) != null).length / rows.length;
+  const relevant = rows.filter((r) => !col.applies || col.applies(r, ctx));
+  if (!relevant.length) return null;
+  return relevant.filter((r) => !r.error && col.value(r, ctx) != null).length / relevant.length;
 }

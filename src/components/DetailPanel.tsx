@@ -1,17 +1,16 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { columnName } from "../metricNames";
-import { scoreBand, score } from "../../shared/scoring";
+import { paysDividend, scoreBand, score, skipsCard } from "../../shared/scoring";
 import type { Candle, HistoryRange, StockMeta, WatchlistRow } from "../../shared/types";
 import type { TreblePeriod } from "../../shared/scoreHistory";
 import { api } from "../api";
-import { COLUMNS, TREND_COL, coreCards, coreNames, isTreble, metaOf, shortDate, sourceOf, treblePeriodsOf, type Ctx } from "../columns";
+import { COLUMNS, SKIPPED_TITLE, TREND_COL, coreCards, coreNames, isTreble, metaOf, shortDate, sourceOf, treblePeriodsOf, type Ctx } from "../columns";
 import { fmtBig, fmtNum, fmtPct, sameCurrency, toBase, tone } from "../format";
 import { HorseIcon } from "./HorseIcon";
 import { PriceChart } from "./PriceChart";
 import { ScorePanel } from "./ScorePanel";
 import { StockInfo } from "./StockInfo";
 import { TrebleIcon } from "./WatchlistTable";
-import { paysDividend } from "../../shared/scoring";
 import { WhyPanel } from "./WhyPanel";
 
 const RANGES: HistoryRange[] = ["6mo", "1y", "2y", "5y"];
@@ -169,9 +168,19 @@ export function DetailPanel({ row, ctx, listName, peers, lensId, prev, next, onB
           <div className="mini-scores">
             {miniCards.map((c) => {
               const s = score(c, sourceOf(row, ctx), ctx.scoring);
+              const skipped = skipsCard(c, sourceOf(row, ctx));
               return (
-                <button key={c.id} className="mini-score" onClick={() => setTab("scores")} title={`${c.name}: ${s.covered}/${s.total} metrics`}>
-                  <span className={`badge-score sb-${scoreBand(s.pct) ?? "none"}`}>{s.pct ?? "–"}</span>
+                <button
+                  key={c.id}
+                  className="mini-score"
+                  onClick={() => setTab("scores")}
+                  title={skipped ? `${c.name}: ${SKIPPED_TITLE}` : `${c.name}: ${s.covered}/${s.total} metrics`}
+                >
+                  {skipped ? (
+                    <span className="badge-score sb-skip">no div.</span>
+                  ) : (
+                    <span className={`badge-score sb-${scoreBand(s.pct) ?? "none"}`}>{s.pct ?? "–"}</span>
+                  )}
                   <small>{c.name}</small>
                 </button>
               );
