@@ -785,3 +785,27 @@ tbody tr.treble:hover > td { background: color-mix(in srgb, var(--brass-soft) 75
   main > header h1 { font-size: 16px; }
   main > header > button:not(.menu-btn, .theme-toggle) { padding-inline: 8px; }
 }
+
+/* One search field: filters the list, offers stocks to add */
+.search-field .hits ul { list-style: none; margin: 0; padding: 0; }
+.hits-head { padding: 4px 8px 2px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.hits li.active { background: var(--row-hover); box-shadow: inset 3px 0 0 var(--accent); }
+
+/* Keyboard highlight on a table row: visible in both themes, not just a hover tint */
+tbody tr.kb-active { background: var(--row-hover); }
+tbody tr.kb-active > td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+tbody tr.kb-active > td { border-top: 1px solid var(--accent); border-bottom: 1px solid var(--accent); }
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Legend: tips for the table and the keys */
+.legend-section { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--border); }
+.legend-section h3 { margin: 0 0 4px; font-size: 14px; }
+.legend-section ul { margin: 0; padding-left: 18px; line-height: 1.45; }
+.legend kbd { font: inherit; font-size: 12px; padding: 0 5px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; background: var(--bg, transparent); }
+@media (max-width: 760px), (hover: none) {
+  .legend-keys { display: none; }
+}
+@media (max-width: 760px) {
+  .legend li.touch-hint { display: list-item; }
+}

@@ -2,6 +2,12 @@
 
 Notable changes, newest first.
 
+## 2026-12-20 – One search field, keyboard, tips in the legend
+
+- **One search field** replaces the two look-alike boxes ("Add ticker or search…" in the header and "Filter by symbol or name…" above the table). Typing filters the list at once; stocks that match but are not in the list are offered under *Add to this list*, and one already in the list is never offered again. Enter on its own adds nothing: pick a suggestion with a click, or ↓ and Enter. A ticker the search does not know can still be added when typed like one (`NOKIA`, `sand.st`). Esc clears the field, a second Esc leaves it. A stock just added is highlighted and scrolled into view.
+- **Keyboard:** `/` goes to the search field, ↑/↓ move a highlight through the rows and Enter opens the highlighted stock, as a click does. The highlight stays on the same stock through a sort, and is read out by screen readers. None of the keys fire while typing or while a dialog, the legend, the column picker, a menu or the scorecard editor is open; `?` still opens and closes the legend.
+- **Tips moved into the legend:** the footer line about clicking rows and dragging columns, which a phone never showed in full, is now the legend's *Working with the table*, next to a *Keyboard* section (left out on phones).
+
 ## 2026-12-02 – Clearer marks
 
 - **Legend:** a "?" button (or the ? key) explains the treble marker, the score colours, the coverage bar, greyed-out scores and the new `no div.` badge. Until now these lived only in hover tooltips, which a phone never shows.

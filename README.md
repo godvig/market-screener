@@ -48,8 +48,9 @@ Run `npm run dev:mock` for offline demo data. To use other ports: `PORT=8790 npm
 - **Score history.** Key figures are saved over time, so any scorecard, even one you built today, can be scored back in time
 - **Bring your own data.** Free APIs (Yahoo, Finnhub, FMP) or a CSV/Excel export, for example from Börsdata, with columns recognised in Swedish and English
 - **A proper table.** Sortable and filterable, with traffic lights, a column picker, data coverage per column and prices in both the listing currency and SEK
+- **One search field.** Typing filters the list at once; stocks that match but are not in the list are offered under *Add to this list*. Adding is always a deliberate pick, never a stray Enter
 - **Stock page.** Candlestick chart with SMA50/SMA200, and every key figure in folding groups that mark the ones the score uses
-- **Keyboard shortcuts.** R rename, C copy, E export, I import and D delete a list
+- **Keyboard shortcuts.** `/` goes to the search field, ↑/↓ move through the rows and Enter opens one, `?` opens the legend; R rename, C copy, E export, I import and D delete a list
 - **Private by design.** Lists, notes and imported figures stay on your machine; API keys never reach the browser
 - **Works on your phone,** in light and dark
 

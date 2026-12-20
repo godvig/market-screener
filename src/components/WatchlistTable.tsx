@@ -12,12 +12,20 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } 
 import type { WatchlistRow } from "../../shared/types";
 import { TREND_COL, columnCoverage, coreNames, customOf, isTreble, metaOf, moveColumn, shortDate, treblePeriodsOf, visibleColumns, type Ctx } from "../columns";
 import { HorseIcon } from "./HorseIcon";
+import { shortcutBlocked } from "../keys";
+import { keepHighlight, matchesFilter, stepHighlight } from "../search";
 
 const col = createColumnHelper<WatchlistRow>();
 
 interface Props {
   rows: WatchlistRow[];
   ctx: Ctx;
+  /** Text from the search field: only rows whose symbol or name contains it are shown. */
+  filter: string;
+  /** A stock just added: highlighted and scrolled to once its row has loaded. */
+  justAdded?: string;
+  /** The keys have moved the highlight on, so `justAdded` no longer holds it. */
+  onJustAddedShown?: () => void;
   columnIds?: string[];
   /** Called with the new order when a column header is dragged to another place. */
   onColumns: (ids: string[]) => void;
@@ -44,12 +52,11 @@ interface ColMeta {
   coverage?: number | null;
 }
 
-export function WatchlistTable({ rows, ctx, columnIds, onColumns, toolbar, progress, onOpen, onRemove, onFix, lensId }: Props) {
+export function WatchlistTable({ rows, ctx, filter, justAdded, onJustAddedShown, columnIds, onColumns, toolbar, progress, onOpen, onRemove, onFix, lensId }: Props) {
   const lensCol = lensId ? `score.${lensId}` : undefined;
   const [sorting, setSorting] = useState<SortingState>(() => (lensCol ? [{ id: lensCol, desc: true }] : []));
   // Picking another lens (or opening another list) re-ranks by it.
   useEffect(() => setSorting(lensCol ? [{ id: lensCol, desc: true }] : []), [lensCol]);
-  const [filter, setFilter] = useState("");
   const [onlyTrebles, setOnlyTrebles] = useState(false);
   /** Rows green on all three core scorecards. */
   const trebles = useMemo(() => new Set(rows.filter((r) => isTreble(r, ctx)).map((r) => r.quote.symbol)), [rows, ctx]);
@@ -242,7 +249,11 @@ export function WatchlistTable({ rows, ctx, columnIds, onColumns, toolbar, progr
   );
 
   // The table needs the same array between renders: a fresh one each time makes it re-render forever.
-  const shown = useMemo(() => (onlyTrebles ? rows.filter((r) => trebles.has(r.quote.symbol)) : rows), [rows, onlyTrebles, trebles]);
+  // A stock just added stays in sight even when it is not a treble.
+  const shown = useMemo(
+    () => (onlyTrebles ? rows.filter((r) => trebles.has(r.quote.symbol) || r.quote.symbol === justAdded) : rows),
+    [rows, onlyTrebles, trebles, justAdded],
+  );
   // Leave the filter when the last treble drops out, so the table is never stuck empty.
   useEffect(() => {
     if (onlyTrebles && !trebles.size) setOnlyTrebles(false);
@@ -251,23 +262,53 @@ export function WatchlistTable({ rows, ctx, columnIds, onColumns, toolbar, progr
   const table = useReactTable({
     data: shown,
     columns,
-    state: { sorting, globalFilter: filter },
+    state: { sorting, globalFilter: filter.trim() },
     onSortingChange: setSorting,
-    onGlobalFilterChange: setFilter,
     sortDescFirst: true,
-    globalFilterFn: (row, _id, value: string) => {
-      const q = value.toLowerCase();
-      return row.original.quote.symbol.toLowerCase().includes(q) || row.original.quote.name.toLowerCase().includes(q);
-    },
+    globalFilterFn: (row, _id, value: string) => matchesFilter(row.original.quote.symbol, row.original.quote.name, value),
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
   });
 
+  // Keyboard highlight: a stock, not a position, so it survives a sort or a new filter.
+  // A stock just added takes it until the keys move it on.
+  const visible = table.getRowModel().rows.map((r) => r.original.quote.symbol);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const highlight = keepHighlight(justAdded && visible.includes(justAdded) ? justAdded : chosen, visible);
+  const rowEls = useRef(new Map<string, HTMLTableRowElement>());
+  useEffect(() => {
+    if (highlight) rowEls.current.get(highlight)?.scrollIntoView({ block: "nearest" });
+  }, [highlight]);
+  // ↑/↓ move the highlight, Enter opens it as a click would. Same guard as "/" and "?".
+  const latest = useRef({ visible, highlight, onOpen, onJustAddedShown });
+  useEffect(() => {
+    latest.current = { visible, highlight, onOpen, onJustAddedShown };
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Enter") return;
+      if (shortcutBlocked(e, document)) return;
+      const { visible, highlight, onOpen, onJustAddedShown } = latest.current;
+      if (e.key === "Enter") {
+        if (!highlight) return;
+        e.preventDefault();
+        onOpen(highlight);
+        return;
+      }
+      if (!visible.length) return;
+      e.preventDefault();
+      setChosen(stepHighlight(highlight, visible, e.key === "ArrowDown" ? 1 : -1));
+      onJustAddedShown?.();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const highlightRow = highlight ? rows.find((r) => r.quote.symbol === highlight) : undefined;
+
   return (
     <div className="card">
       <div className="toolbar">
-        <input placeholder="Filter by symbol or name…" value={filter} onChange={(e) => setFilter(e.target.value)} />
         <span className="muted">
           {table.getRowModel().rows.length} of {rows.length}
         </span>
@@ -285,6 +326,9 @@ export function WatchlistTable({ rows, ctx, columnIds, onColumns, toolbar, progr
         <div className="spacer" />
         {toolbar}
       </div>
+      <span className="visually-hidden" aria-live="polite">
+        {highlightRow ? `${highlightRow.quote.symbol} ${metaOf(highlightRow, ctx)?.name ?? highlightRow.quote.name}, press Enter to open` : ""}
+      </span>
       <div className="table-wrap" ref={wrapRef}>
         <table>
           <thead>
@@ -330,7 +374,16 @@ export function WatchlistTable({ rows, ctx, columnIds, onColumns, toolbar, progr
           </thead>
           <tbody>
             {table.getRowModel().rows.map((r) => (
-              <tr key={r.id} className={trebles.has(r.original.quote.symbol) ? "treble" : undefined} onClick={() => onOpen(r.original.quote.symbol)}>
+              <tr
+                key={r.id}
+                ref={(el) => {
+                  if (el) rowEls.current.set(r.original.quote.symbol, el);
+                  else rowEls.current.delete(r.original.quote.symbol);
+                }}
+                className={[trebles.has(r.original.quote.symbol) ? "treble" : "", highlight === r.original.quote.symbol ? "kb-active" : ""].join(" ").trim() || undefined}
+                aria-current={highlight === r.original.quote.symbol ? "true" : undefined}
+                onClick={() => onOpen(r.original.quote.symbol)}
+              >
                 {r.getVisibleCells().map((c) => {
                   const meta = c.column.columnDef.meta as ColMeta | undefined;
                   const locked = LOCKED.has(c.column.id) ? `locked locked-${c.column.id}` : "";

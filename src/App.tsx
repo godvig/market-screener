@@ -8,7 +8,7 @@ import { allScorecards } from "../shared/scorecardIO";
 import type { Snapshot } from "../shared/scoreHistory";
 import type { WatchlistRow } from "../shared/types";
 import { api, IS_DEMO } from "./api";
-import { AddSymbol } from "./components/AddSymbol";
+import { shortcutBlocked } from "./keys";
 import { ColumnPicker } from "./components/ColumnPicker";
 import { DetailPanel } from "./components/DetailPanel";
 import { FixTicker } from "./components/FixTicker";
@@ -17,6 +17,7 @@ import { Legend } from "./components/Legend";
 import { LensPicker } from "./components/LensPicker";
 import { ListHeader } from "./components/ListHeader";
 import { ScorecardEditor } from "./components/ScorecardEditor";
+import { SearchField } from "./components/SearchField";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { Sidebar } from "./components/Sidebar";
 import { WatchlistTable } from "./components/WatchlistTable";
@@ -56,13 +57,25 @@ export function App() {
       /* private mode: hidden for this visit only */
     }
   };
-  // "?" opens the legend from anywhere, except while typing.
+  /** The one search field: its text filters the list, and it offers stocks to add. */
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  /** The stock just added, so the table can scroll to it once its row arrives. */
+  const [justAdded, setJustAdded] = useState<string>();
+  const clearJustAdded = useCallback(() => setJustAdded(undefined), []);
+  // "?" opens and closes the legend, "/" goes to the search field. Same guard as the table's arrows.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "?" || e.ctrlKey || e.metaKey || e.altKey) return;
-      if ((e.target as HTMLElement | null)?.closest("input, textarea, select, [contenteditable]")) return;
-      e.preventDefault();
-      setLegendOpen((o) => !o);
+      if (e.key === "?") {
+        if (shortcutBlocked(e, document, true)) return;
+        e.preventDefault();
+        setLegendOpen((o) => !o);
+      } else if (e.key === "/") {
+        if (shortcutBlocked(e, document) || !searchRef.current) return;
+        e.preventDefault();
+        searchRef.current.focus();
+        searchRef.current.select();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -223,7 +236,16 @@ export function App() {
             {provider ?? "…"}
           </span>
           <div className="spacer" />
-          <AddSymbol onAdd={(sym) => s.addSymbol(list.id, sym)} />
+          <SearchField
+            ref={searchRef}
+            value={query}
+            onChange={setQuery}
+            listed={list.symbols}
+            onAdd={(sym) => {
+              s.addSymbol(list.id, sym);
+              setJustAdded(sym.trim().toUpperCase());
+            }}
+          />
           <button onClick={refresh} disabled={loading}>
             {loading ? "Loading…" : "Refresh"}
           </button>
@@ -376,6 +398,9 @@ export function App() {
               <WatchlistTable
                 rows={rows}
                 ctx={ctx}
+                filter={query}
+                justAdded={justAdded}
+                onJustAddedShown={clearJustAdded}
                 columnIds={store.columns}
                 onColumns={s.setColumns}
                 progress={progress}
@@ -410,10 +435,6 @@ export function App() {
 
         <footer className="muted">
           {updated && `Updated ${updated.toLocaleTimeString("en-GB")} · `}
-          <span className="mouse-hint">
-            Click a row to open the stock · drag a column header to move it · scroll on the header row to move sideways ·{" "}
-          </span>
-          <span className="touch-hint">Tap a row to open the stock · swipe the table for more columns · </span>
           Free data may be delayed. Not investment advice.
           {IS_DEMO && " Visits to this demo are counted anonymously, without cookies."}
         </footer>

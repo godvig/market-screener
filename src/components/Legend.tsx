@@ -95,7 +95,38 @@ export function Legend({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
           they are left out, not counted as missing.
         </dd>
       </dl>
-      <p className="muted small">On a computer, hover a score for the details behind it. Press ? to open or close this.</p>
+
+      <section className="legend-section">
+        <h3>Working with the table</h3>
+        <ul>
+          <li className="mouse-hint">Click a row to open the stock.</li>
+          <li className="mouse-hint">Drag a column header to move the column.</li>
+          <li className="mouse-hint">Scroll on the header row to move sideways.</li>
+          <li className="touch-hint">Tap a row to open the stock.</li>
+          <li className="touch-hint">Swipe the table for more columns.</li>
+          <li>Type in the search field to filter the list. Stocks that are not in it are offered under “Add to this list”.</li>
+        </ul>
+      </section>
+
+      <section className="legend-section legend-keys">
+        <h3>Keyboard</h3>
+        <ul>
+          <li>
+            <kbd>/</kbd> goes to the search field, <kbd>Esc</kbd> clears it, a second <kbd>Esc</kbd> leaves it.
+          </li>
+          <li>
+            <kbd>↑</kbd> <kbd>↓</kbd> move through the rows, <kbd>Enter</kbd> opens the highlighted stock.
+          </li>
+          <li>
+            In the search field, <kbd>↓</kbd> and <kbd>Enter</kbd> add a suggested stock. <kbd>Enter</kbd> alone adds nothing.
+          </li>
+          <li>
+            <kbd>?</kbd> opens or closes this.
+          </li>
+        </ul>
+      </section>
+
+      <p className="muted small">On a computer, hover a score for the details behind it.</p>
     </div>
   );
 }

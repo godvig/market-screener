@@ -21,7 +21,7 @@ The details behind the [README](../README.md): every feature, the scorecards, im
 - **Sortable, filterable table.** Price, day change, 1M/3M/1Y/YTD returns, volatility, max drawdown, distance from the 52-week high, price vs SMA200, RSI(14), P/E, dividend yield, payout ratio and market cap
 - **Original and SEK side by side.** Price, market cap, dividend per share and 52-week range are shown in the listing currency *and* converted to your base currency (`BASE_CURRENCY`, default SEK). Market cap sorts on the converted value, so it's comparable across markets
 - **Stock view.** Its own page with a breadcrumb (`List › Ticker`): click the list name, press Esc or use the browser's back button to return; ← / → steps through the list. Candlestick chart (6 mo – 5 y) with SMA50/SMA200 and every key figure available
-- **Ticker search** with autocomplete. The watchlist is saved in the browser
+- **One search field.** Typing filters the list; stocks that match but are not in it are offered under *Add to this list* (click, or ↓ and Enter; Enter alone adds nothing). `/` jumps to it, ↑/↓ and Enter work the table, `?` opens the legend. The watchlist is saved in the browser
 - **Pluggable data providers.** Choose Yahoo Finance, Finnhub, Financial Modeling Prep or offline mock data with one env variable
 - **Quota-friendly.** A server-side cache (memory and disk) keeps you inside free-tier limits, and API keys never reach the browser
 - **Analysis runs locally.** Every metric is computed from daily closes in `shared/analysis.ts`, which has unit tests
