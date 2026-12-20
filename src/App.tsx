@@ -22,6 +22,7 @@ import { ThemeToggle } from "./components/ThemeToggle";
 import { Sidebar } from "./components/Sidebar";
 import { StoreNotices, Unreachable, restoreQuestion } from "./components/StoreStatus";
 import { WatchlistTable } from "./components/WatchlistTable";
+import { IMPORT_NOT_SAVED_NOTICE } from "./storeSync";
 import { useMediaQuery } from "./useMediaQuery";
 import { useRoute } from "./useRoute";
 import { useStore } from "./useStore";
@@ -388,20 +389,22 @@ export function App() {
                 maxAgeDays={store.settings?.importMaxAgeDays ?? DEFAULT_IMPORT_MAX_AGE_DAYS}
                 onMaxAge={async (days) => {
                   s.setImportMaxAge(days);
-                  await s.flush();
-                  refresh();
+                  if (await s.flush()) refresh();
                 }}
                 importedCount={Object.keys(store.imported ?? {}).length}
                 onClearImported={async () => {
                   s.clearImported();
-                  await s.flush();
-                  refresh();
+                  if (await s.flush()) refresh();
                 }}
                 onClose={() => setImporting(undefined)}
                 onImport={async (imp) => {
                   const id = s.importFigures(imp);
                   setImporting(undefined);
-                  await s.flush(); // the server merges imported figures into the rows, so save first
+                  // The server merges imported figures into the rows, so they must be saved before the
+                  // rows are reloaded. If they weren't, don't carry on as if they were: after a conflict
+                  // the other device's lists are shown with IMPORT_NOT_SAVED_NOTICE (the import is gone),
+                  // after an error the save error is shown and nothing is reloaded.
+                  if (!(await s.flush(IMPORT_NOT_SAVED_NOTICE))) return;
                   if (id) go(id);
                   else refresh();
                 }}

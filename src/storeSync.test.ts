@@ -2,7 +2,7 @@
 // be asleep. A fake server with revisions stands in for /api/store.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UserStore } from "../shared/types";
-import { RELOADED_NOTICE, StoreSync, type LocalCopy, type Remote, type SaveOutcome } from "./storeSync";
+import { IMPORT_NOT_SAVED_NOTICE, RELOADED_NOTICE, StoreSync, type LocalCopy, type Remote, type SaveOutcome } from "./storeSync";
 
 const store = (...names: string[]): UserStore => ({
   version: 2,
@@ -157,6 +157,66 @@ describe("saving with a revision", () => {
     await sync.refresh();
     expect(names(server.store)).toEqual(["A", "B"]);
     expect(sync.getState().saveError).toBeUndefined();
+  });
+});
+
+describe("saving now, as an import does before it reloads the rows", () => {
+  // The import flow in App.tsx carries on (reloads the rows) only when flush() says the server has the change.
+  it("says the server has the latest after a save", async () => {
+    const server = fakeServer(store("A"));
+    const sync = new StoreSync(server.remote, fakeLocal(), starter);
+    await sync.load();
+    sync.update(addList("Imported"));
+    expect(await sync.flush(IMPORT_NOT_SAVED_NOTICE)).toBe(true);
+    expect(names(server.store)).toEqual(["A", "Imported"]);
+    expect(sync.getState()).toMatchObject({ notice: undefined, saveError: undefined });
+    expect(await sync.flush()).toBe(true); // nothing waiting: the server already has it
+  });
+
+  it("says it doesn't after a conflict, shows the other device's lists and says the import was not saved", async () => {
+    const server = fakeServer(store("A"));
+    const sync = new StoreSync(server.remote, fakeLocal(), starter);
+    await sync.load();
+    server.elsewhere(store("A", "From the phone"));
+    sync.update(addList("Imported"));
+    expect(await sync.flush(IMPORT_NOT_SAVED_NOTICE)).toBe(false);
+    expect(names(server.store)).toEqual(["A", "From the phone"]);
+    expect(names(sync.getState().store)).toEqual(["A", "From the phone"]);
+    expect(sync.getState().notice).toBe(IMPORT_NOT_SAVED_NOTICE);
+
+    // A later conflict without a special message gets the usual one again.
+    server.elsewhere(store("A", "From the phone", "Again"));
+    sync.update(addList("Mine"));
+    expect(await sync.flush()).toBe(false);
+    expect(sync.getState().notice).toBe(RELOADED_NOTICE);
+  });
+
+  it("uses the import's message for a conflict met by a save that was already running", async () => {
+    const server = fakeServer(store("A"));
+    const sync = new StoreSync(server.remote, fakeLocal(), starter);
+    await sync.load();
+    server.elsewhere(store("Theirs"));
+    sync.update(addList("Imported"));
+    sync.hide(); // the save starts before the import flow asks to save now
+    expect(await sync.flush(IMPORT_NOT_SAVED_NOTICE)).toBe(false);
+    expect(sync.getState().notice).toBe(IMPORT_NOT_SAVED_NOTICE);
+  });
+
+  it("says it doesn't after a network error, keeps the import here and shows the error", async () => {
+    const server = fakeServer(store("A"));
+    const sync = new StoreSync(server.remote, fakeLocal(), starter);
+    await sync.load();
+    server.down = true;
+    sync.update(addList("Imported"));
+    expect(await sync.flush(IMPORT_NOT_SAVED_NOTICE)).toBe(false);
+    expect(sync.getState()).toMatchObject({ saveError: "Failed to fetch", notice: undefined });
+    expect(names(sync.getState().store)).toEqual(["A", "Imported"]);
+    expect(sync.pending).toBe(true);
+    expect(names(server.store)).toEqual(["A"]);
+
+    server.down = false; // sent when the app comes back, like any other change
+    await sync.refresh();
+    expect(names(server.store)).toEqual(["A", "Imported"]);
   });
 });
 
