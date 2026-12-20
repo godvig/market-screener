@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { IS_DEMO } from "./api";
 import { countView } from "./counter";
 import "@fontsource/barlow/400.css";
 import "@fontsource/barlow/500.css";
@@ -17,3 +18,9 @@ createRoot(document.getElementById("root")!).render(
 
 // One anonymous count per load of the hosted demo; nothing is sent anywhere else (see counter.ts).
 countView("/");
+
+// Installable from the home screen: the service worker passes every request
+// through and caches nothing (public/sw.js). Not in the demo or in dev.
+if (!IS_DEMO && import.meta.env.PROD && "serviceWorker" in navigator) {
+  void navigator.serviceWorker.register("/sw.js").catch(() => {});
+}

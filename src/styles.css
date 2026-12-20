@@ -927,3 +927,20 @@ button::after, summary::after {
 .store-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 8px 0 0; padding: 6px 6px 6px 12px; border-radius: 6px; background: var(--card); border: 1px solid var(--accent); font-size: 14px; }
 .store-notice > span { flex: 1 1 auto; }
 .store-notice button.link { font-size: 14px; }
+
+/* Installed on a phone's home screen the page runs edge to edge (viewport-fit=cover): keep
+   the header clear of the status bar and notch, and the bottom clear of the home indicator.
+   In a normal browser tab the insets are 0 and nothing moves. */
+main { padding-top: calc(20px + env(safe-area-inset-top)); padding-right: calc(24px + env(safe-area-inset-right)); }
+.sidebar { padding: calc(16px + env(safe-area-inset-top)) 10px calc(16px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left)); }
+.loading-screen { padding: calc(40px + env(safe-area-inset-top)) calc(40px + env(safe-area-inset-right)) 40px calc(40px + env(safe-area-inset-left)); }
+.legend { top: calc(60px + env(safe-area-inset-top)); }
+@media (max-width: 760px) {
+  main {
+    padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right))
+      calc(16px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+  }
+  .sidebar { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .legend { top: auto; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .loading-screen { padding: calc(24px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 24px calc(16px + env(safe-area-inset-left)); }
+}

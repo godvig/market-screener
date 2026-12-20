@@ -1,0 +1,37 @@
+# Market Screener as a systemd user service: always up for your phone, with no
+# terminal open. See docs/phone.md.
+#
+# Install (from the clone, here ~/Apps/market-screener):
+#   npm ci && npm run build
+#   cp docs/market-screener.service.example ~/.config/systemd/user/market-screener.service
+#   # edit ExecStart below: the absolute path of `command -v node`
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now market-screener
+#   loginctl enable-linger "$(id -un)"   # keeps it running without a desktop login
+#
+# After an update:
+#   npm ci && npm run build && systemctl --user restart market-screener
+#
+# Logs: journalctl --user -u market-screener -f
+# Stop and remove: systemctl --user disable --now market-screener
+
+[Unit]
+Description=Market Screener
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/Apps/market-screener
+# systemd doesn't see nvm's PATH: give node's absolute path (command -v node),
+# e.g. %h/.nvm/versions/node/v24.11.1/bin/node. tsx runs the TypeScript server.
+ExecStart=/usr/bin/node %h/Apps/market-screener/node_modules/tsx/dist/cli.mjs server/index.ts
+# One fixed port: Tailscale Serve points at it. If something else holds it,
+# the server stops with an error instead of moving to another port
+# (unlike ./start.sh). systemd then tries again every 5 seconds.
+Environment=PORT=8787
+Environment=HOST=127.0.0.1
+Environment=NODE_ENV=production
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

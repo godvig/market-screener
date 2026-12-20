@@ -2,6 +2,12 @@
 
 Notable changes, newest first.
 
+## 2026-12-20 – On your phone's home screen
+
+- **Installable:** a web app manifest (*Market Screener*, with *Screener* under the icon), 192 and 512 px icons and a maskable one drawn from the favicon, and an Apple touch icon. Added to the home screen, the app opens full screen. A service worker exists only because Chrome needs one for its install prompt: it passes every request to the network and caches nothing, so prices, scores and lists are never shown stale. The hosted demo has none of this and stays a plain web page.
+- **Full screen without overlap:** the header keeps clear of the status bar and notch, and the bottom of the page and the legend keep clear of the home indicator.
+- **[docs/phone.md](docs/phone.md)** covers reaching the app from your phone over Tailscale Serve (on its own HTTPS port, never Funnel), what happens when the computer sleeps, and how phone and computer share one store. **[docs/market-screener.service.example](docs/market-screener.service.example)** is a systemd user unit that keeps the server running on one fixed port.
+
 ## 2026-12-20 – Lists that two devices can share safely
 
 - **No save before a load.** If the app can't reach the server when it opens (computer asleep, network off), it says *Can't reach your Market Screener* with a *Retry* button and saves nothing. It used to fall back to the browser's own copy, or the default list, and save that over your real lists as soon as the server answered again. A retry that works shows the server's lists.

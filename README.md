@@ -25,6 +25,16 @@ The first run installs the dependencies and builds the app, which takes a minute
 
 On Linux, `./start.sh --shortcut` adds Market Screener to the application menu. On SteamOS, install Node without admin rights via [nvm](https://github.com/nvm-sh/nvm); `start.sh` prints the two commands if Node is missing.
 
+### Use it on your phone
+
+Keep Market Screener running on your computer and reach it from your phone over [Tailscale](https://tailscale.com), your own private network:
+
+1. Run it as a background service, so it is up without a terminal: [`docs/market-screener.service.example`](docs/market-screener.service.example).
+2. Serve it on your tailnet, on an HTTPS port of its own: `tailscale serve --bg --https=<port> 127.0.0.1:8787`. Never use Funnel: the app has no login.
+3. Open `https://<machine>.<tailnet>.ts.net:<port>` on the phone and add it to the home screen.
+
+Phone and computer share one store. If one saves on top of a change it hasn't seen, it gets the other's version and the note *Updated on another device, reloaded*. The computer must be on. Everything, including how to switch it off: **[docs/phone.md](docs/phone.md)**.
+
 ### Development
 
 ```bash
@@ -52,7 +62,7 @@ Run `npm run dev:mock` for offline demo data. To use other ports: `PORT=8790 npm
 - **Stock page.** Candlestick chart with SMA50/SMA200, and every key figure in folding groups that mark the ones the score uses
 - **Keyboard shortcuts.** `/` goes to the search field, ↑/↓ move through the rows and Enter opens one, `?` opens the legend; R rename, C copy, E export, I import and D delete a list
 - **Private by design.** Lists, notes and imported figures stay on your machine; API keys never reach the browser
-- **Works on your phone,** in light and dark
+- **Works on your phone,** in light and dark. Run it on your computer and open it on your phone over Tailscale: added to the home screen it opens full screen, like an app, with the same lists as the computer. Phone and computer can't overwrite each other's changes, and nothing is saved while the computer can't be reached
 
 Everything in detail, including how each metric is calculated: **[the guide](docs/GUIDE.md)**.
 
