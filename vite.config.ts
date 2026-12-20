@@ -7,6 +7,7 @@ export default defineConfig({
   base: "/",
   server: {
     port: 5173,
-    proxy: { "/api": `http://localhost:${process.env.PORT ?? 8787}` },
+    // 127.0.0.1, not localhost: localhost may resolve to ::1, where the API doesn't listen.
+    proxy: { "/api": `http://127.0.0.1:${process.env.PORT ?? 8787}` },
   },
 });

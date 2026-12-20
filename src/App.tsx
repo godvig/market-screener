@@ -20,6 +20,7 @@ import { ScorecardEditor } from "./components/ScorecardEditor";
 import { SearchField } from "./components/SearchField";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { Sidebar } from "./components/Sidebar";
+import { StoreNotices, Unreachable, restoreQuestion } from "./components/StoreStatus";
 import { WatchlistTable } from "./components/WatchlistTable";
 import { useMediaQuery } from "./useMediaQuery";
 import { useRoute } from "./useRoute";
@@ -201,6 +202,12 @@ export function App() {
   );
   const fixMeta = fixing ? store?.stocks?.[fixing] : undefined;
 
+  const restoreLocal = () => {
+    if (window.confirm(restoreQuestion(s.localLists()))) void s.restoreLocal();
+  };
+  if (s.status !== "ready" && s.loadError) {
+    return <Unreachable error={s.loadError} busy={s.status === "loading"} localLists={s.localLists()} onRetry={() => void s.retry()} />;
+  }
   if (!store || !list) return <main className="loading-screen muted">Loading…</main>;
   const showsTable = route.scorecard == null && !route.symbol && list.symbols.length > 0;
   const searchInTable = narrow && showsTable;
@@ -294,7 +301,15 @@ export function App() {
           </p>
         )}
 
-        {s.saveError && <p className="neg">Could not save to the server: {s.saveError} (kept in this browser)</p>}
+        <StoreNotices
+          notice={s.notice}
+          saveError={s.saveError}
+          offerRestore={s.offerRestore}
+          localLists={s.offerRestore ? s.localLists() : 0}
+          onDismissNotice={s.clearNotice}
+          onRestore={restoreLocal}
+          onKeep={s.dismissRestore}
+        />
         {error && <p className="neg">Could not load data: {error}</p>}
 
         {route.scorecard != null ? (

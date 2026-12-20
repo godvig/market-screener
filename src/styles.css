@@ -917,3 +917,13 @@ button::after, summary::after {
   .menu-btn { flex: none; margin-left: 0; }
   main > header .theme-toggle, .refresh { width: 36px; height: 36px; }
 }
+
+/* Saved lists: can't reach the server, another device changed them, a copy to restore */
+.unreachable { max-width: 34rem; }
+.unreachable h1 { font-size: 22px; margin: 0 0 10px; }
+.unreachable-detail { font-size: 13px; overflow-wrap: anywhere; }
+.unreachable-actions button { padding: 8px 18px; font-size: 15px; }
+.unreachable-restore button.link { font-size: inherit; }
+.store-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 8px 0 0; padding: 6px 6px 6px 12px; border-radius: 6px; background: var(--card); border: 1px solid var(--accent); font-size: 14px; }
+.store-notice > span { flex: 1 1 auto; }
+.store-notice button.link { font-size: 14px; }

@@ -18,10 +18,13 @@ import { createFx } from "./fx";
 import { createProviders } from "./providers";
 import type { MarketProvider } from "./providers/types";
 import { recordSnapshots, snapshotsFor, snapshotsForMany } from "./snapshots";
-import { parseStore, readStore, writeStore } from "./store";
+import { etag, parseIfMatch, parseStore, readStore, readStoreFile, saveStore } from "./store";
 
 const { primary, fallback } = createProviders(process.env);
 const PORT = Number(process.env.PORT ?? 8787);
+// Only this computer by default: the app has no login. Reach it from a phone
+// through Tailscale Serve (docs/phone.md), not by listening on every network.
+const HOST = process.env.HOST?.trim() || "127.0.0.1";
 const QUOTE_TTL = Number(process.env.QUOTE_TTL_SECONDS ?? 60) * 1000;
 const HISTORY_TTL = Number(process.env.HISTORY_TTL_HOURS ?? 12) * 3_600_000;
 const RANGES: HistoryRange[] = ["6mo", "1y", "2y", "5y"];
@@ -113,17 +116,37 @@ app.get("/api/health", (_req, res) => {
   res.json({ app: "market-screener", provider: primary.name, fallback: fallback.name, baseCurrency: fx.base });
 });
 
+// The store's revision travels as an ETag: GET hands it out, PUT must send it
+// back in If-Match. A PUT based on an older revision gets 409 and the current
+// store, so a phone and a computer can't silently overwrite each other.
+
 app.get("/api/store", async (_req, res) => {
-  res.json(await readStore());
+  try {
+    const { store, rev } = await readStoreFile();
+    res.set({ ETag: etag(rev), "Cache-Control": "no-store" }).json(store);
+  } catch (err) {
+    res.status(500).json({ error: `Could not read the saved lists: ${(err as Error).message}` });
+  }
 });
 
 app.put("/api/store", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const baseRev = parseIfMatch(req.get("If-Match"));
+  if (baseRev === undefined) {
+    return void res.status(428).json({ error: "Reload the page: saving needs the revision it is based on (If-Match)." });
+  }
+  let store;
   try {
-    const store = parseStore(req.body);
-    await writeStore(store);
-    res.json(store);
+    store = parseStore(req.body);
   } catch (err) {
-    res.status(400).json({ error: (err as Error).message });
+    return void res.status(400).json({ error: (err as Error).message });
+  }
+  try {
+    const result = await saveStore(store, baseRev);
+    if (!result.saved) return void res.status(409).set("ETag", etag(result.current.rev)).json(result.current.store);
+    res.set("ETag", etag(result.rev)).json(result.store);
+  } catch (err) {
+    res.status(500).json({ error: `Could not save: ${(err as Error).message}` });
   }
 });
 
@@ -221,6 +244,16 @@ app.get(/^\/(?!api).*/, (_req, res) => {
     .send("The app has not been built yet. Run ./start.sh (or start.bat), or `npm run build`. In dev mode (`npm run dev`) the app is on http://localhost:5173.");
 });
 
-app.listen(PORT, () => {
-  console.log(`API on http://localhost:${PORT}  (provider: ${primary.name}, fallback: ${fallback.name})`);
+// A busy port is an error, not a reason to pick another one: Tailscale Serve
+// and the launcher both point at this exact port.
+app.listen(PORT, HOST, (err?: Error) => {
+  if (err) {
+    console.error(`Could not listen on ${HOST}:${PORT}: ${err.message}`);
+    process.exit(1);
+  }
+  const shown = HOST.includes(":") ? `[${HOST}]` : HOST;
+  console.log(`Market Screener on http://${shown}:${PORT}  (provider: ${primary.name}, fallback: ${fallback.name})`);
+  if (HOST !== "127.0.0.1" && HOST !== "localhost" && HOST !== "::1") {
+    console.warn(`HOST=${HOST}: reachable from other machines, and the app has no login.`);
+  }
 });

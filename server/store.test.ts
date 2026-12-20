@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { parseStore } from "./store";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { UserStore } from "../shared/types";
+import { BACKUPS_KEPT, parseIfMatch, parseStore, storeAt } from "./store";
 
 describe("parseStore", () => {
   it("normalises symbols and trims names", () => {
@@ -79,5 +83,129 @@ describe("parseStore", () => {
     });
     expect(s.lists[0].scorecardId).toBe("custom-x");
     expect(s.scorecards?.map((c) => c.id)).toEqual(["custom-x"]);
+  });
+});
+
+// --- revision check, migration and backups (synthetic data in a temp folder) ---
+
+const list = (name: string, symbols: string[] = ["AAA"]) => ({ version: 2 as const, groups: [], lists: [{ id: name, name, symbols }] });
+
+describe("the store file", () => {
+  let dir: string;
+  let clock: number;
+  const at = () => new Date(clock);
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), "ms-store-"));
+    clock = Date.UTC(2026, 11, 20, 12, 0, 0);
+  });
+  afterEach(() => rm(dir, { recursive: true, force: true }));
+
+  it("is empty at revision 0 before anything is saved", async () => {
+    expect(await storeAt(dir).read()).toEqual({ store: null, rev: 0 });
+  });
+
+  it("reads a store.json written before revisions as revision 0, and the first save makes it 1", async () => {
+    const old: UserStore = { version: 2, groups: [{ id: "g", name: "Sweden" }], lists: [{ id: "a", name: "Mine", symbols: ["AAA", "BBB"], groupId: "g" }] };
+    await writeFile(path.join(dir, "store.json"), JSON.stringify(old, null, 2));
+    const s = storeAt(dir, at);
+    const before = await s.read();
+    expect(before).toEqual({ store: old, rev: 0 });
+
+    const r = await s.save({ ...old, lists: [...old.lists, { id: "b", name: "More", symbols: [] }] }, 0);
+    expect(r.saved && r.rev).toBe(1);
+    const onDisk = JSON.parse(await readFile(path.join(dir, "store.json"), "utf8"));
+    expect(onDisk.rev).toBe(1);
+    expect(onDisk.lists.map((l: { name: string }) => l.name)).toEqual(["Mine", "More"]);
+    expect((await s.read()).rev).toBe(1);
+  });
+
+  it("still migrates the old watchlists.json", async () => {
+    await writeFile(path.join(dir, "watchlists.json"), JSON.stringify([{ id: "a", name: "Old", symbols: ["AAA"] }]));
+    const { store, rev } = await storeAt(dir).read();
+    expect(rev).toBe(0);
+    expect(store?.lists[0].name).toBe("Old");
+  });
+
+  it("refuses a save based on an older revision and hands back what is there", async () => {
+    const s = storeAt(dir, at);
+    await s.save(list("phone"), 0); // rev 1
+    const late = await s.save(list("computer"), 0);
+    expect(late).toMatchObject({ saved: false, current: { rev: 1, store: { lists: [{ name: "phone" }] } } });
+    expect((await s.read()).store?.lists[0].name).toBe("phone");
+  });
+
+  it("lets only one of two saves on the same revision through", async () => {
+    const s = storeAt(dir, at);
+    const [a, b] = await Promise.all([s.save(list("one"), 0), s.save(list("two"), 0)]);
+    expect([a.saved, b.saved].sort()).toEqual([false, true]);
+    expect((await s.read()).rev).toBe(1);
+  });
+
+  it("treats an unreadable file as an error, never as empty, and leaves it alone", async () => {
+    await writeFile(path.join(dir, "store.json"), "{ half a file");
+    const s = storeAt(dir, at);
+    await expect(s.read()).rejects.toThrow();
+    await expect(s.save(list("x"), 0)).rejects.toThrow();
+    expect(await readFile(path.join(dir, "store.json"), "utf8")).toBe("{ half a file");
+  });
+
+  it("writes through a temporary file and leaves none behind", async () => {
+    const s = storeAt(dir, at);
+    await s.save(list("a"), 0);
+    await s.save(list("b"), 1);
+    expect((await readdir(dir)).filter((n) => n.includes("tmp"))).toEqual([]);
+  });
+
+  it("keeps a backup of the previous file, at most one per ten minutes, the newest 20", async () => {
+    const s = storeAt(dir, at);
+    await s.save(list("v1"), 0); // nothing to back up yet
+    expect(await readdir(dir)).not.toContain("backups");
+
+    await s.save(list("v2"), 1); // backs up v1
+    let names = await readdir(s.backups);
+    expect(names).toEqual(["store-2026-12-20T12-00-00-000Z.json"]);
+    expect(JSON.parse(await readFile(path.join(s.backups, names[0]), "utf8")).lists[0].name).toBe("v1");
+
+    clock += 9 * 60_000;
+    await s.save(list("v3"), 2); // too soon for another
+    expect(await readdir(s.backups)).toHaveLength(1);
+
+    let rev = 3;
+    for (let i = 0; i < 25; i++) {
+      clock += 11 * 60_000;
+      await s.save(list(`w${i}`), rev++);
+    }
+    names = (await readdir(s.backups)).sort();
+    expect(names).toHaveLength(BACKUPS_KEPT);
+    // The newest backup holds the store as it was before the last save.
+    expect(JSON.parse(await readFile(path.join(s.backups, names.at(-1)!), "utf8")).lists[0].name).toBe("w23");
+  });
+});
+
+describe("backups that can't be made", () => {
+  it("don't block the save", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "ms-store-"));
+    try {
+      const s = storeAt(dir);
+      await s.save(list("v1"), 0);
+      await writeFile(s.backups, "a file where the folder should be");
+      const r = await s.save(list("v2"), 1);
+      expect(r.saved).toBe(true);
+      expect((await s.read()).store?.lists[0].name).toBe("v2");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("If-Match", () => {
+  it("reads a strong revision tag and nothing else", () => {
+    expect(parseIfMatch('"0"')).toBe(0);
+    expect(parseIfMatch(' "12" ')).toBe(12);
+    expect(parseIfMatch('W/"3"')).toBe(3); // a proxy may weaken the tag
+    expect(parseIfMatch(undefined)).toBeUndefined();
+    expect(parseIfMatch("*")).toBeUndefined();
+    expect(parseIfMatch('"1", "2"')).toBeUndefined();
+    expect(parseIfMatch("3")).toBeUndefined();
   });
 });

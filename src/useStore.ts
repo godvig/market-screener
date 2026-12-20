@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { Scorecard } from "../shared/scoring";
 import type { Fundamentals, FundamentalKey, ImportedFigures, ImportMapping, ListGroup, StockMeta, UserStore, Watchlist } from "../shared/types";
 import { normaliseInvestmentType } from "../shared/investmentTypes";
-import { api } from "./api";
+import { api, IS_DEMO } from "./api";
+import { StoreSync, type LocalCopy } from "./storeSync";
 
 const BACKUP_KEY = "market-dashboard.store";
 const OLD_KEYS = ["market-dashboard.lists", "market-dashboard.watchlist"]; // v0.2 / v0.1
@@ -45,75 +46,58 @@ function readLocal<T>(key: string): T | null {
   }
 }
 
-/** First run: carry over anything saved by older versions, else defaults. */
-function initialStore(): UserStore {
-  const backup = readLocal<UserStore>(BACKUP_KEY);
-  if (backup?.lists?.length) return backup;
-  const v2 = readLocal<Watchlist[]>(OLD_KEYS[0]);
-  if (Array.isArray(v2) && v2.length) return { version: 2, groups: [], lists: v2 };
-  const v1 = readLocal<string[]>(OLD_KEYS[1]);
-  const symbols = Array.isArray(v1) && v1.length ? v1 : DEFAULT_WATCHLIST;
-  return { version: 2, groups: [], lists: [{ id: newId(), name: "My watchlist", symbols }] };
-}
-
-/**
- * Categories, watchlists (in sidebar order) and column choices. Saved on
- * the server (data/store.json) with a backup copy in localStorage.
- */
-export function useStore() {
-  const [store, setStore] = useState<UserStore | null>(null);
-  const [saveError, setSaveError] = useState<string>();
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const latest = useRef<UserStore | null>(null);
-
-  useEffect(() => {
-    api
-      .getStore()
-      .then((s) => {
-        if (s?.lists?.length) return s;
-        const first = initialStore();
-        api.saveStore(first).catch(() => undefined);
-        return first;
-      })
-      .catch(() => initialStore()) // server down: work from the local backup
-      .then((s) => {
-        latest.current = s;
-        setStore(s);
-      });
-  }, []);
-
-  /** Applies a change, saves locally right away and to the server shortly after. */
-  const update = useCallback((fn: (s: UserStore) => UserStore) => {
-    const cur = latest.current;
-    if (!cur) return;
-    const next = fn(cur);
-    latest.current = next;
-    setStore(next);
+/** This browser's copy of the lists, including ones saved by older versions. For recovery only. */
+export const localCopy: LocalCopy = {
+  read() {
+    const backup = readLocal<UserStore>(BACKUP_KEY);
+    if (backup?.lists?.length) return backup;
+    const v2 = readLocal<Watchlist[]>(OLD_KEYS[0]);
+    if (Array.isArray(v2) && v2.length) return { version: 2, groups: [], lists: v2 };
+    const v1 = readLocal<string[]>(OLD_KEYS[1]);
+    if (Array.isArray(v1) && v1.length) return { version: 2, groups: [], lists: [{ id: newId(), name: "My watchlist", symbols: v1 }] };
+    return null;
+  },
+  write(store) {
     try {
-      localStorage.setItem(BACKUP_KEY, JSON.stringify(next));
+      localStorage.setItem(BACKUP_KEY, JSON.stringify(store));
     } catch {
       /* storage unavailable */
     }
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      api
-        .saveStore(latest.current!)
-        .then(() => setSaveError(undefined))
-        .catch((e: Error) => setSaveError(e.message));
-    }, 300);
-  }, []);
+  },
+};
 
-  /** Saves to the server now instead of after the usual short delay (e.g. before reloading rows that depend on it). */
-  const flush = useCallback(async () => {
-    clearTimeout(timer.current);
-    if (!latest.current) return;
-    try {
-      await api.saveStore(latest.current);
-      setSaveError(undefined);
-    } catch (e) {
-      setSaveError((e as Error).message);
-    }
-  }, []);
+/** What a server with nothing saved yet shows; saved with the first change. */
+const starterStore = (): UserStore => ({ version: 2, groups: [], lists: [{ id: newId(), name: "My watchlist", symbols: DEFAULT_WATCHLIST }] });
+
+/**
+ * Categories, watchlists (in sidebar order) and column choices, saved on the
+ * server (data/store.json). See storeSync.ts for how a phone and a computer
+ * share them without overwriting each other.
+ */
+export function useStore() {
+  const [sync] = useState(() => new StoreSync(api, localCopy, starterStore));
+  const state = useSyncExternalStore(sync.subscribe, sync.getState);
+  const { store } = state;
+
+  useEffect(() => {
+    void sync.load();
+    if (IS_DEMO) return; // no server, nothing changes behind our back
+    // A phone freezes or closes a page it hides: save first. On waking, catch up with the other device.
+    const visibility = () => (document.visibilityState === "visible" ? void sync.refresh() : sync.hide());
+    const online = () => void sync.refresh();
+    const pagehide = () => sync.hide();
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("online", online);
+    window.addEventListener("pagehide", pagehide);
+    return () => {
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("online", online);
+      window.removeEventListener("pagehide", pagehide);
+    };
+  }, [sync]);
+
+  const update = useCallback((fn: (s: UserStore) => UserStore) => sync.update(fn), [sync]);
+  const flush = useCallback(() => sync.flush(), [sync]);
 
   const mapList = (id: string, fn: (l: Watchlist) => Watchlist) =>
     update((s) => ({ ...s, lists: s.lists.map((l) => (l.id === id ? fn(l) : l)) }));
@@ -122,7 +106,18 @@ export function useStore() {
 
   return {
     store,
-    saveError,
+    status: state.status,
+    loadError: state.loadError,
+    saveError: state.saveError,
+    notice: state.notice,
+    offerRestore: state.offerRestore,
+    retry: useCallback(() => sync.load(), [sync]),
+    clearNotice: useCallback(() => sync.clearNotice(), [sync]),
+    dismissRestore: useCallback(() => sync.dismissRestore(), [sync]),
+    /** Lists in this browser's copy; 0 when there is none to restore. */
+    localLists: () => sync.localLists(),
+    /** Replaces the server's lists with this browser's copy. Ask the user first. */
+    restoreLocal: () => sync.restoreLocal(),
 
     // --- lists ---
     createList(name: string, groupId?: string, symbols: string[] = []): string {
@@ -133,7 +128,7 @@ export function useStore() {
     renameList: (id: string, name: string) => name.trim() && mapList(id, (l) => ({ ...l, name: name.trim().slice(0, 60) })),
     deleteList: (id: string) => update((s) => (s.lists.length <= 1 ? s : { ...s, lists: s.lists.filter((l) => l.id !== id) })),
     duplicateList(id: string): string | undefined {
-      const src = latest.current?.lists.find((l) => l.id === id);
+      const src = sync.getState().store?.lists.find((l) => l.id === id);
       if (!src) return undefined;
       const copy: Watchlist = { ...src, id: newId(), name: `${src.name} (copy)`, symbols: [...src.symbols] };
       update((s) => {

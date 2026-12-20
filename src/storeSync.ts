@@ -1,0 +1,246 @@
+// Keeps the lists in step with the server when more than one device uses it.
+//
+// Rules, each guarding against a way the lists used to get lost:
+// - Nothing is saved before a load has succeeded. If the first load fails the
+//   app says it can't reach the server and shows nothing to edit, so a phone
+//   that wakes up offline can't later save an empty or stale copy on top.
+// - Every save names the revision it is based on. If another device saved in
+//   between, the server refuses (409) and sends what it has; we take that and
+//   say so, rather than erasing the other device's change.
+// - This browser's copy (localStorage) is for recovery only. It is offered,
+//   with a question first, and never sent on its own.
+// Framework-free, so the rules can be tested without a browser.
+import type { UserStore } from "../shared/types";
+
+/** A store as loaded, with its revision (an ETag; null in the demo, which has no server). */
+export interface Loaded {
+  store: UserStore | null;
+  rev: string | null;
+}
+
+export type SaveOutcome =
+  | { status: "saved"; store: UserStore; rev: string | null }
+  | { status: "conflict"; store: UserStore | null; rev: string | null };
+
+export interface Remote {
+  getStore(): Promise<Loaded>;
+  saveStore(store: UserStore, rev: string | null): Promise<SaveOutcome>;
+}
+
+/** This browser's own copy, kept for recovery. */
+export interface LocalCopy {
+  read(): UserStore | null;
+  write(store: UserStore): void;
+}
+
+export const RELOADED_NOTICE = "Updated on another device, reloaded";
+export const RESTORED_NOTICE = "Restored this device's copy";
+
+export interface SyncState {
+  /** loading: the first load is running · unreachable: it failed, nothing is shown or saved · ready: working on the server's store */
+  status: "loading" | "unreachable" | "ready";
+  store: UserStore | null;
+  loadError?: string;
+  saveError?: string;
+  /** A short message to show once, e.g. after taking another device's changes. */
+  notice?: string;
+  /** The server has nothing saved, but this browser has a copy that could be restored. */
+  offerRestore: boolean;
+}
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export class StoreSync {
+  private state: SyncState = { status: "loading", store: null, offerRestore: false };
+  private readonly listeners = new Set<() => void>();
+  private rev: string | null = null;
+  /** The store as last loaded or saved; a different `state.store` is waiting to be saved. */
+  private confirmed: UserStore | null = null;
+  private timer?: ReturnType<typeof setTimeout>;
+  private saving?: Promise<void>;
+  private loading?: Promise<void>;
+  /** Bumped whenever the store changes here; a load that started before a change is stale. */
+  private generation = 0;
+
+  constructor(
+    private readonly remote: Remote,
+    private readonly local: LocalCopy,
+    /** What to show when the server has nothing saved yet (not saved until the first change). */
+    private readonly fallback: () => UserStore,
+    private readonly delay = 300,
+  ) {}
+
+  getState = (): SyncState => this.state;
+
+  subscribe = (fn: () => void) => {
+    this.listeners.add(fn);
+    return () => void this.listeners.delete(fn);
+  };
+
+  private set(patch: Partial<SyncState>) {
+    this.state = { ...this.state, ...patch };
+    for (const fn of this.listeners) fn();
+  }
+
+  /** True while a change is waiting to be saved or being saved. */
+  get pending() {
+    return this.state.store !== this.confirmed || this.timer !== undefined || this.saving !== undefined;
+  }
+
+  /** Lists in this browser's copy, for the restore offer; 0 when there is none. */
+  localLists() {
+    return this.local.read()?.lists?.length ?? 0;
+  }
+
+  /** First load, and Retry after a failed one. Takes the server's store as it is; saves nothing. */
+  load(): Promise<void> {
+    this.loading ??= (async () => {
+      // A retry keeps the last error, so the "can't reach" screen stays up while it runs.
+      if (this.state.status !== "ready") this.set({ status: "loading" });
+      try {
+        this.adopt(await this.remote.getStore());
+      } catch (e) {
+        if (this.state.status !== "ready") this.set({ status: "unreachable", loadError: message(e) });
+      } finally {
+        this.loading = undefined;
+      }
+    })();
+    return this.loading;
+  }
+
+  /**
+   * When the app comes back into view: retry a failed load or save, or pick
+   * up changes made on another device. Never while something is waiting to be saved.
+   */
+  async refresh(): Promise<void> {
+    if (this.state.status !== "ready") return this.load();
+    if (this.pending) {
+      if (this.state.saveError && !this.timer) await this.save();
+      return;
+    }
+    const started = this.generation;
+    let got: Loaded;
+    try {
+      got = await this.remote.getStore();
+    } catch {
+      return; // still away; the next save or refresh tries again
+    }
+    // Something changed here while the answer was on its way (an edit, a save): it is out of date.
+    if (started !== this.generation || this.pending || (got.rev !== null && got.rev === this.rev)) return;
+    this.adopt(got);
+  }
+
+  private adopt({ store, rev }: Loaded, notice?: string) {
+    this.generation++;
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.rev = rev;
+    const saved = store?.lists?.length ? store : null;
+    const shown = saved ?? this.fallback();
+    this.confirmed = shown;
+    // Keep the recovery copy in step with the server. (The demo has no server, rev null: its copy is the store itself.)
+    if (saved && rev !== null) this.local.write(saved);
+    this.set({
+      status: "ready",
+      store: shown,
+      loadError: undefined,
+      saveError: undefined,
+      notice,
+      offerRestore: !saved && this.localLists() > 0,
+    });
+  }
+
+  /** Applies a change now and saves it shortly after. Ignored until a load has succeeded. */
+  update(fn: (s: UserStore) => UserStore) {
+    const cur = this.state.store;
+    if (this.state.status !== "ready" || !cur) return;
+    const next = fn(cur);
+    if (next === cur) return;
+    this.generation++;
+    // While this browser's copy is offered for restore, leave it as it is.
+    if (!this.state.offerRestore) this.local.write(next);
+    this.set({ store: next, notice: undefined });
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      void this.save();
+    }, this.delay);
+  }
+
+  /** Before the page is hidden (a phone switching apps may freeze or close it): send what is waiting now. */
+  hide() {
+    if (this.state.status === "ready" && this.state.store !== this.confirmed) void this.flush();
+  }
+
+  /** Saves now instead of after the short delay. */
+  async flush(): Promise<void> {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    await this.save();
+  }
+
+  /** Sends what is waiting, one request at a time, until the server has the latest. */
+  private save(): Promise<void> {
+    this.saving ??= (async () => {
+      try {
+        while (this.state.status === "ready" && this.state.store && this.state.store !== this.confirmed) {
+          const sent = this.state.store;
+          let out: SaveOutcome;
+          try {
+            out = await this.remote.saveStore(sent, this.rev);
+          } catch (e) {
+            this.set({ saveError: message(e) });
+            return;
+          }
+          if (out.status === "conflict") {
+            this.adopt(out, RELOADED_NOTICE);
+            return;
+          }
+          this.generation++;
+          this.rev = out.rev;
+          this.confirmed = sent;
+          if (this.state.saveError) this.set({ saveError: undefined });
+        }
+      } finally {
+        this.saving = undefined;
+      }
+    })();
+    return this.saving;
+  }
+
+  /**
+   * Replaces the server's store with this browser's copy. Only on the user's
+   * request, after they have confirmed, and only on top of the lists they were
+   * looking at: if another device has saved since, its lists are shown instead.
+   */
+  async restoreLocal(): Promise<boolean> {
+    const copy = this.local.read();
+    if (this.state.status !== "ready" || !copy?.lists?.length) return false;
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    await this.saving;
+    try {
+      const out = await this.remote.saveStore(copy, this.rev);
+      if (out.status === "conflict") {
+        this.adopt(out, RELOADED_NOTICE);
+        return false;
+      }
+      this.generation++;
+      this.rev = out.rev;
+      this.confirmed = copy;
+      this.set({ store: copy, saveError: undefined, offerRestore: false, notice: RESTORED_NOTICE });
+      return true;
+    } catch (e) {
+      this.set({ saveError: message(e) });
+      return false;
+    }
+  }
+
+  dismissRestore() {
+    this.set({ offerRestore: false });
+  }
+
+  clearNotice() {
+    if (this.state.notice) this.set({ notice: undefined });
+  }
+}

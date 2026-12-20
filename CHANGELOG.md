@@ -2,6 +2,14 @@
 
 Notable changes, newest first.
 
+## 2026-12-20 – Lists that two devices can share safely
+
+- **No save before a load.** If the app can't reach the server when it opens (computer asleep, network off), it says *Can't reach your Market Screener* with a *Retry* button and saves nothing. It used to fall back to the browser's own copy, or the default list, and save that over your real lists as soon as the server answered again. A retry that works shows the server's lists.
+- **Revisions.** `data/store.json` now carries a revision number, `rev` (a file without one counts as 0). The server hands it out as an `ETag` and accepts a save only with the same revision in `If-Match`. A save based on an older revision gets *409* and the current lists; the app shows those and says *Updated on another device, reloaded*. When the app comes back into view with nothing waiting to be saved, it fetches the lists again.
+- **Backups.** Before a save, the previous `store.json` is copied to `data/backups/` (at most one copy per ten minutes, the newest 20 kept). Writes go through a temporary file and a rename, as before. A `store.json` that can't be read is reported as an error and left alone, never treated as empty.
+- **This browser's copy** is kept for recovery only: *Restore this device's copy…* asks first and is never sent on its own.
+- **Only this computer by default.** The server listens on `127.0.0.1` instead of every network interface (it has no login). `HOST` in `.env` changes that; `0.0.0.0` exposes it to your whole network. The start-up line shows the address. The launcher and the dev proxy talk to `127.0.0.1`, since `localhost` may resolve to `::1`. A busy port now stops the server with an error instead of leaving it half-started.
+
 ## 2026-12-20 – Design and accessibility round
 
 - **Empty filter:** when the search field filters out every stock in the list, the table gives way to "No stock in this list matches …" with a *Clear* button, instead of an empty grid of headers.

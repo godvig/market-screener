@@ -63,18 +63,27 @@ if (newest(...sources) > mtime("dist/index.html")) {
   run("npm", ["run", "build"]);
 }
 
-const wanted = Number(process.env.PORT ?? fs.readFileSync(".env", "utf8").match(/^PORT=(\d+)/m)?.[1] ?? 8787);
-const isFree = (port) =>
+const env = fs.readFileSync(".env", "utf8");
+const wanted = Number(process.env.PORT ?? env.match(/^PORT=["']?(\d+)/m)?.[1] ?? 8787);
+// Same default as the server: only this computer (see .env.example). Quotes and comments as dotenv reads them.
+const host = process.env.HOST?.trim() || env.match(/^HOST=[ \t]*["']?([^"'\s#]+)/m)?.[1] || "127.0.0.1";
+/** Where to reach the server from this computer. `localhost` may mean ::1, where it doesn't listen. */
+const local = host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host.includes(":") ? `[${host}]` : host;
+/** Free when nothing listens on the port, on the server's address or on any address. */
+const canListen = (port, address) =>
   new Promise((resolve) => {
     const probe = net.createServer();
     probe.once("error", () => resolve(false));
     probe.once("listening", () => probe.close(() => resolve(true)));
-    probe.listen(port);
+    probe.listen(port, address);
   });
+// The wildcard probe catches an older instance listening on every interface, which a
+// specific address alone would not on every system (Windows lets both bind).
+const isFree = async (port) => (await canListen(port, host)) && (await canListen(port));
 /** True when the port is answered by a Market Screener that is already running. */
 const isOurs = async (port) => {
   try {
-    const res = await fetch(`http://localhost:${port}/api/health`, { signal: AbortSignal.timeout(800) });
+    const res = await fetch(`http://${local}:${port}/api/health`, { signal: AbortSignal.timeout(800) });
     return res.ok && (await res.json()).app === "market-screener";
   } catch {
     return false;
@@ -90,15 +99,17 @@ function openBrowser(url) {
 let port = wanted;
 while (!(await isFree(port))) {
   if (await isOurs(port)) {
-    say(`Market Screener is already running: http://localhost:${port}`);
-    openBrowser(`http://localhost:${port}`);
+    say(`Market Screener is already running: http://${local === "127.0.0.1" ? "localhost" : local}:${port}`);
+    openBrowser(`http://${local === "127.0.0.1" ? "localhost" : local}:${port}`);
     process.exit(0);
   }
   if (++port > wanted + 20) fail(`No free port between ${wanted} and ${wanted + 20}.`);
 }
 if (port !== wanted) say(`Port ${wanted} is used by another program, using ${port} instead.`);
 
-const url = `http://localhost:${port}`;
+// The browser opens localhost (it tries both 127.0.0.1 and ::1), so lists and settings kept in the browser stay where they were.
+const browserHost = local === "127.0.0.1" ? "localhost" : local;
+const url = `http://${browserHost}:${port}`;
 const server = spawn(process.execPath, [path.join("node_modules", "tsx", "dist", "cli.mjs"), "server/index.ts"], {
   stdio: "inherit",
   env: { ...process.env, PORT: String(port) },

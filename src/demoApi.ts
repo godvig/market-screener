@@ -17,6 +17,7 @@ import {
 } from "../shared/types";
 import { snapshotOf, today, type Snapshot } from "../shared/scoreHistory";
 import { mockProvider } from "../server/providers/mock";
+import type { Loaded, SaveOutcome } from "./storeSync";
 
 const RISK_FREE = 2;
 /** Fixed demo rates: SEK per unit of each currency. */
@@ -164,7 +165,7 @@ export const demoApi = {
   // A fixed catalogue of well-known tickers, so "Tesla" or "Volvo" finds them. Unknown text finds
   // nothing here; the search field then says the demo has no live search.
   search: (q: string): Promise<SearchResult[]> => mockProvider.search!(q),
-  // Nothing on a server: useStore falls back to the copy in this browser, or the demo setup.
-  getStore: async (): Promise<UserStore | null> => savedStore() ?? DEMO_STORE,
-  saveStore: async (store: UserStore): Promise<UserStore> => store,
+  // Nothing on a server: the copy in this browser (useStore keeps it), or the demo setup.
+  getStore: async (): Promise<Loaded> => ({ store: savedStore() ?? DEMO_STORE, rev: null }),
+  saveStore: async (store: UserStore): Promise<SaveOutcome> => ({ status: "saved", store, rev: null }),
 };
