@@ -141,7 +141,7 @@ export function ImportDialog({
               <button className="link" disabled={!hasId} onClick={() => setStep("stocks")}>2 Stocks</button>
             </li>
           </ol>
-          <button className="icon" onClick={onClose} title="Close (Esc)">×</button>
+          <button className="icon" aria-label="Close (Esc)" onClick={onClose} title="Close (Esc)">×</button>
         </div>
 
         <div className="modal-body">

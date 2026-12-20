@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addSuggestions, fieldKey, keepHighlight, matchesFilter, stepHighlight } from "./search";
+import { DEMO_NO_MATCH, addSuggestions, fieldKey, keepHighlight, matchesFilter, searchNote, stepHighlight } from "./search";
 
 const hit = (symbol: string, name = symbol) => ({ symbol, name, exchange: "STO" });
 
@@ -86,5 +86,20 @@ describe("row highlight", () => {
   it("no highlight stays none until a key is pressed", () => {
     expect(keepHighlight(null, rows)).toBe(null);
     expect(stepHighlight("A", [], 1)).toBe(null);
+  });
+});
+
+describe("the demo search", () => {
+  it("offers no typed ticker, only catalogue hits", () => {
+    expect(addSuggestions([], [], "TES", { asTyped: false })).toEqual([]);
+    expect(addSuggestions([], [], "TES").map((h) => h.symbol)).toEqual(["TES"]);
+  });
+
+  it("says there is no match once the empty answer is back, in the demo only", () => {
+    expect(searchNote("qqqzz", "qqqzz", 0, true)).toBe(DEMO_NO_MATCH);
+    expect(searchNote("qqqzz", "qqqz", 0, true)).toBeNull(); // still searching
+    expect(searchNote("qqqzz", "qqqzz", 0, false)).toBeNull(); // a live install offers the text instead
+    expect(searchNote("tes", "tes", 1, true)).toBeNull();
+    expect(searchNote("t", "t", 0, true)).toBeNull();
   });
 });

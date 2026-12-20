@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { RangePicker, type RangeOption } from "./RangePicker";
+import { scorecardName } from "../metricNames";
 import { criterionName } from "../metricNames";
 import { explainScore, type CriterionWhy } from "../../shared/explain";
 import { scoreBand, type Scorecard } from "../../shared/scoring";
@@ -52,7 +54,7 @@ export function WhyPanel({ row, peers, ctx, listName, initialCard, onShowAll }: 
             <select value={card.id} onChange={(e) => setCardId(e.target.value)} aria-label="Scorecard to explain">
               {ctx.scorecards.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name}
+                  {scorecardName(c)}
                 </option>
               ))}
             </select>
@@ -137,12 +139,13 @@ function WhyRow({ c, scale }: { c: CriterionWhy; scale: number }) {
   );
 }
 
-const PERIODS = [
-  ["1M", 30],
-  ["3M", 91],
-  ["1Y", 365],
-  ["All", 100_000],
-] as const;
+/** Score history periods, in days ("All" reaches past any saved history). */
+export const SCORE_PERIODS: RangeOption<number>[] = [
+  { label: "1M", value: 30 },
+  { label: "3M", value: 91 },
+  { label: "1Y", value: 365 },
+  { label: "All", value: 100_000 },
+];
 
 const fmtDay = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
@@ -197,13 +200,12 @@ function ScoreTrend({ row, card, ctx }: { row: WatchlistRow; card: Scorecard; ct
             </span>
           )}
         </span>
-        <span className="trend-periods">
-          {PERIODS.filter(([, days], i) => i === 0 || days <= span * 1.5 || days === 100_000).map(([label, days]) => (
-            <button key={label} className={period === days ? "active" : ""} onClick={() => setPeriod(days)}>
-              {label}
-            </button>
-          ))}
-        </span>
+        <RangePicker
+          label="Score history period"
+          options={SCORE_PERIODS.filter((o, i) => i === 0 || o.value <= span * 1.5 || o.value === 100_000)}
+          value={period}
+          onChange={setPeriod}
+        />
       </div>
       <Sparkline points={points.map((p) => p.pct)} />
       {change && change.changes.some((c) => Math.abs(c.effect) >= 0.5) && (

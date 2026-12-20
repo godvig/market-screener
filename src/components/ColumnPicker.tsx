@@ -127,7 +127,7 @@ export function ColumnPicker({ value, onChange, rows, ctx, onTrafficLights, onSm
                 ))}
               </select>
             </label>
-            <label title="Period of the Score change column. It follows the list's scorecard (Rank by), or Sundhet.">
+            <label title="Period of the Score change column. It follows the list's scorecard (Rank by), or Health.">
               Score change over
               <select value={ctx.trendDays} onChange={(e) => onTrendDays(Number(e.target.value))}>
                 {TREND_CHOICES.map(([days, label]) => (

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { metricName } from "../metricNames";
+import { metricName, scorecardName } from "../metricNames";
 import { METRICS, METRIC_BY_KEY, type MetricKey } from "../../shared/metrics";
 import { score, scoreBand, type Criterion, type Scorecard, type Tier } from "../../shared/scoring";
 import {
@@ -183,7 +183,7 @@ export function ScorecardEditor({ cards, selectedId, rows, ctx, listName, lensId
                   <span className="sc-lock" aria-label="locked" title="Built in – duplicate it to make changes">
                     🔒
                   </span>
-                  {c.name}
+                  {scorecardName(c)}
                   {c.id === lensId && <span className="sc-lens-tag">lens</span>}
                 </button>
               </li>
@@ -194,7 +194,7 @@ export function ScorecardEditor({ cards, selectedId, rows, ctx, listName, lensId
             {custom.map((c) => (
               <li key={c.id}>
                 <button className={c.id === selected.id ? "sc-item active" : "sc-item"} onClick={() => onSelect(c.id)}>
-                  {c.name}
+                  {scorecardName(c)}
                   {c.id === lensId && <span className="sc-lens-tag">lens</span>}
                 </button>
               </li>
@@ -231,7 +231,7 @@ export function ScorecardEditor({ cards, selectedId, rows, ctx, listName, lensId
                 onChange={(e) => edit((d) => ({ ...d, name: e.target.value }))}
               />
             ) : (
-              <h2 className="sc-name">{draft.name}</h2>
+              <h2 className="sc-name">{scorecardName(draft)}</h2>
             )}
             <div className="sc-actions">
               <button
@@ -358,7 +358,7 @@ export function ScorecardEditor({ cards, selectedId, rows, ctx, listName, lensId
                     {editable && (
                       <span className="sc-row-tools">
                         <button
-                          className="icon"
+                          className="icon" aria-label="Move up"
                           title="Move up"
                           onClick={() =>
                             edit((d) => ({
@@ -370,7 +370,7 @@ export function ScorecardEditor({ cards, selectedId, rows, ctx, listName, lensId
                           ↑
                         </button>
                         <button
-                          className="icon"
+                          className="icon" aria-label="Move down"
                           title="Move down"
                           onClick={() =>
                             edit((d) => ({
@@ -382,7 +382,7 @@ export function ScorecardEditor({ cards, selectedId, rows, ctx, listName, lensId
                           ↓
                         </button>
                         <button
-                          className="icon"
+                          className="icon" aria-label="Remove criterion"
                           title="Remove criterion"
                           disabled={draft.criteria.length <= 1}
                           onClick={() =>
@@ -465,7 +465,7 @@ export function ScorecardEditor({ cards, selectedId, rows, ctx, listName, lensId
                           {editable && (
                             <td className="sc-row-tools">
                               <button
-                                className="icon"
+                                className="icon" aria-label="Remove tier"
                                 title="Remove tier"
                                 disabled={c.tiers.length <= 1}
                                 onClick={() =>

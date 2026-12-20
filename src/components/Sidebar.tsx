@@ -1,4 +1,5 @@
 import { useState, type DragEvent } from "react";
+import { scorecardName } from "../metricNames";
 import { CORE_SCORECARD_IDS, type Scorecard } from "../../shared/scoring";
 import type { ListGroup, UserStore, Watchlist } from "../../shared/types";
 import type { StoreApi } from "../useStore";
@@ -123,7 +124,20 @@ export function Sidebar({ store, api, activeListId, onOpenList, scorecardsOpen, 
         ].join(" ")}
         onClick={() => onOpenList(l.id)}
         onDoubleClick={() => startEdit("list", l.id, l.name)}
-        title="Click to open · double-click to rename · drag to move"
+        // Reachable with Tab: Enter or Space opens the list, F2 renames it.
+        tabIndex={0}
+        role="link"
+        aria-current={l.id === activeListId ? "page" : undefined}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onOpenList(l.id);
+          } else if (e.key === "F2") {
+            e.preventDefault();
+            startEdit("list", l.id, l.name);
+          }
+        }}
+        title="Click to open · double-click or F2 to rename · drag to move"
         data-list-id={l.id}
       >
         <span className="grip" aria-hidden>
@@ -153,8 +167,14 @@ export function Sidebar({ store, api, activeListId, onOpenList, scorecardsOpen, 
           className="side-group-head"
         >
           {g ? (
-            <button className="icon caret" onClick={() => api.toggleGroup(g.id)} title={collapsed ? "Expand" : "Collapse"}>
-              {collapsed ? "▸" : "▾"}
+            <button
+              className="icon caret"
+              onClick={() => api.toggleGroup(g.id)}
+              title={collapsed ? "Expand" : "Collapse"}
+              aria-label={`${collapsed ? "Expand" : "Collapse"} ${g.name}`}
+              aria-expanded={!collapsed}
+            >
+              <span aria-hidden="true">{collapsed ? "▸" : "▾"}</span>
             </button>
           ) : (
             <span className="caret-space" />
@@ -180,11 +200,16 @@ export function Sidebar({ store, api, activeListId, onOpenList, scorecardsOpen, 
           <span className="count">{lists.length}</span>
           {g && (
             <span className="group-actions">
-              <button className="icon" title="Rename category" onClick={() => startEdit("group", g.id, g.name)}>
-                ✎
+              <button className="icon" title="Rename category" aria-label={`Rename category ${g.name}`} onClick={() => startEdit("group", g.id, g.name)}>
+                <span aria-hidden="true">✎</span>
               </button>
-              <button className="icon" title="Delete category (its lists are kept)" onClick={() => setConfirmGroup(g.id)}>
-                ×
+              <button
+                className="icon"
+                title="Delete category (its lists are kept)"
+                aria-label={`Delete category ${g.name} (its lists are kept)`}
+                onClick={() => setConfirmGroup(g.id)}
+              >
+                <span aria-hidden="true">×</span>
               </button>
             </span>
           )}
@@ -234,7 +259,7 @@ export function Sidebar({ store, api, activeListId, onOpenList, scorecardsOpen, 
             .map((c) => (
               <li key={c.id}>
                 <button className={`side-card core${activeScorecard === c.id ? " active" : ""}`} onClick={() => onOpenScorecard(c.id)}>
-                  {c.name}
+                  {scorecardName(c)}
                 </button>
               </li>
             ))}
@@ -247,7 +272,7 @@ export function Sidebar({ store, api, activeListId, onOpenList, scorecardsOpen, 
               .map((c) => (
                 <li key={c.id}>
                   <button className={`side-card${activeScorecard === c.id ? " active" : ""}`} onClick={() => onOpenScorecard(c.id)}>
-                    {c.name}
+                    {scorecardName(c)}
                   </button>
                 </li>
               ))}

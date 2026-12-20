@@ -21,6 +21,7 @@ import { SearchField } from "./components/SearchField";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { Sidebar } from "./components/Sidebar";
 import { WatchlistTable } from "./components/WatchlistTable";
+import { useMediaQuery } from "./useMediaQuery";
 import { useRoute } from "./useRoute";
 import { useStore } from "./useStore";
 
@@ -60,6 +61,8 @@ export function App() {
   /** The one search field: its text filters the list, and it offers stocks to add. */
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
+  /** On a phone the search field sits in the table's toolbar, next to the count, so the first row starts higher up. */
+  const narrow = useMediaQuery("(max-width: 760px)");
   /** The stock just added, so the table can scroll to it once its row arrives. */
   const [justAdded, setJustAdded] = useState<string>();
   const clearJustAdded = useCallback(() => setJustAdded(undefined), []);
@@ -199,6 +202,21 @@ export function App() {
   const fixMeta = fixing ? store?.stocks?.[fixing] : undefined;
 
   if (!store || !list) return <main className="loading-screen muted">Loading…</main>;
+  const showsTable = route.scorecard == null && !route.symbol && list.symbols.length > 0;
+  const searchInTable = narrow && showsTable;
+  const searchField = (
+    <SearchField
+      ref={searchRef}
+      value={query}
+      onChange={setQuery}
+      listed={list.symbols}
+      compact={searchInTable}
+      onAdd={(sym) => {
+        s.addSymbol(list.id, sym);
+        setJustAdded(sym.trim().toUpperCase());
+      }}
+    />
+  );
 
   return (
     <div className={`layout${menuOpen ? " menu-open" : ""}`}>
@@ -236,24 +254,18 @@ export function App() {
             {provider ?? "…"}
           </span>
           <div className="spacer" />
-          <SearchField
-            ref={searchRef}
-            value={query}
-            onChange={setQuery}
-            listed={list.symbols}
-            onAdd={(sym) => {
-              s.addSymbol(list.id, sym);
-              setJustAdded(sym.trim().toUpperCase());
-            }}
-          />
-          <button onClick={refresh} disabled={loading}>
-            {loading ? "Loading…" : "Refresh"}
+          {!searchInTable && searchField}
+          <button className="refresh" onClick={refresh} disabled={loading} title="Fetch new prices">
+            <span className="refresh-icon" aria-hidden="true">
+              ↻
+            </span>
+            <span className="refresh-text">{loading ? "Loading…" : "Refresh"}</span>
           </button>
           <button
             className="theme-toggle lang-toggle"
             onClick={() => setMetricLang(metricLang === "sv" ? "en" : "sv")}
             aria-pressed={metricLang === "sv"}
-            title={metricLang === "sv" ? "Key figures have Swedish names. Click for English." : "Key figure names in Swedish (Direktavkastning, Utdelningsandel …)"}
+            title={metricLang === "sv" ? "Key figures and the core scorecards have Swedish names. Click for English." : "Swedish names for key figures and the core scorecards (Direktavkastning, Sundhet …)"}
           >
             {metricLang === "sv" ? "SV" : "EN"}
           </button>
@@ -399,6 +411,11 @@ export function App() {
                 rows={rows}
                 ctx={ctx}
                 filter={query}
+                onClearFilter={() => {
+                  setQuery("");
+                  searchRef.current?.focus();
+                }}
+                search={searchInTable ? searchField : undefined}
                 justAdded={justAdded}
                 onJustAddedShown={clearJustAdded}
                 columnIds={store.columns}

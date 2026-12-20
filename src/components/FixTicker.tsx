@@ -32,7 +32,7 @@ export function FixTicker({ symbol, name, country, onPick, onClose }: Props) {
           Find the right ticker for {symbol}
           {name ? ` (${name}${country ? `, ${country}` : ""})` : ""}
         </strong>
-        <button className="icon" onClick={onClose} title="Close">
+        <button className="icon" aria-label="Close" onClick={onClose} title="Close">
           ×
         </button>
       </div>

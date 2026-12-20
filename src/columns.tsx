@@ -1,10 +1,10 @@
 // Every table column the user can show or hide, in display order.
-import { criterionName, type MetricLang } from "./metricNames";
+import { criterionName, scorecardName, type MetricLang } from "./metricNames";
 // "standard" columns come first; everything in "extra" sits to the right of a divider.
 import type { ReactNode } from "react";
 import { MANUAL_LEVELS, METRIC_BY_KEY, metricValue, rate, type ManualKey, type MetricKey, type MetricSource, type Rating } from "../shared/metrics";
 import { isImportSource } from "../shared/importMerge";
-import { CORE_SCORECARD_IDS, SCORECARDS, score, scoreBand, skipsCard, treble, type ScoreOptions, type Scorecard } from "../shared/scoring";
+import { CORE_SCORECARD_IDS, SCORECARDS, paysDividend, score, scoreBand, skipsCard, treble, type ScoreOptions, type Scorecard } from "../shared/scoring";
 import type { FundamentalKey, StockMeta, WatchlistRow } from "../shared/types";
 import { HorseIcon, investmentRank } from "./components/HorseIcon";
 import { explainChange, snapshotBefore, treblePeriods, type Snapshot, type TreblePeriod } from "../shared/scoreHistory";
@@ -43,6 +43,8 @@ export interface ColumnDef {
   align?: "left";
   /** Header text that depends on settings (e.g. "Δ 3M · Sundhet"); falls back to label. */
   header?: (ctx: Ctx) => string;
+  /** What a screen reader says for a header that is a symbol ("Δ 3M" → "Score change, 3 months"). */
+  srHeader?: (ctx: Ctx) => string;
   /** First click sorts ascending (e.g. Golden horse first). */
   ascFirst?: boolean;
 }
@@ -51,10 +53,20 @@ const num = (v: number | null | undefined) => (typeof v === "number" && Number.i
 export const metaOf = (r: WatchlistRow, ctx: Ctx) => ctx.stocks?.[r.quote.symbol.toUpperCase()];
 export const sourceOf = (r: WatchlistRow, ctx: Ctx) => ({ fundamentals: r.fundamentals, metrics: r.metrics, meta: metaOf(r, ctx) });
 
-/** Coloured dot like the spreadsheet's traffic-light icons. */
+/** What each traffic light says, for its tooltip and screen readers: the colour is never the only cue. */
+export const LIGHT_TEXT: Record<Rating, string> = {
+  good: "in the green range",
+  ok: "in the yellow range",
+  bad: "in the red range",
+};
+
+/**
+ * Traffic light like the spreadsheet's icon sets, with a shape per state so it
+ * reads without colour: a circle for green, a diamond for yellow, a square for red.
+ */
 export function Light({ rating }: { rating: Rating | null }) {
   if (!rating) return null;
-  return <span className={`tl tl-${rating}`} aria-label={rating} />;
+  return <span className={`tl tl-${rating}`} role="img" aria-label={LIGHT_TEXT[rating]} title={LIGHT_TEXT[rating]} />;
 }
 
 const SIGNED = /Growth$|Cagr\d+y$/;
@@ -119,6 +131,22 @@ const metricCol = (key: MetricKey, section: string, opts: Partial<ColumnDef> = {
   };
 };
 
+/**
+ * Yield and payout for a company that pays no dividend are not 0.0 %: there is
+ * nothing to measure. The same rule as the "no div." badge (paysDividend):
+ * those cells show "–", sort last and are left out of the column's coverage.
+ */
+const dividendCol = (key: "dividendYield" | "payoutRatio"): ColumnDef => {
+  const base = metricCol(key, "Key Metrics", { defaultOn: true });
+  const pays = (r: WatchlistRow, ctx: Ctx) => paysDividend(sourceOf(r, ctx));
+  return {
+    ...base,
+    value: (r, ctx) => (pays(r, ctx) ? base.value(r, ctx) : null),
+    render: (r, ctx) => (pays(r, ctx) ? base.render!(r, ctx) : <span className="muted" title="Pays no dividend">–</span>),
+    applies: pays,
+  };
+};
+
 const returnCol = (id: string, label: string, key: "ret1m" | "ret3m" | "ret6m" | "ret1y" | "retYtd", opts: Partial<ColumnDef> = {}): ColumnDef => ({
   id,
   label,
@@ -165,7 +193,7 @@ export function ScoreBadge({ card, r, ctx }: { card: Scorecard; r: WatchlistRow;
   const source = sourceOf(r, ctx);
   if (skipsCard(card, source)) {
     return (
-      <span className="score skipped" title={`${card.name}: ${SKIPPED_TITLE}`}>
+      <span className="score skipped" title={`${scorecardName(card)}: ${SKIPPED_TITLE}`}>
         <span className="badge-score sb-skip">no div.</span>
       </span>
     );
@@ -176,7 +204,7 @@ export function ScoreBadge({ card, r, ctx }: { card: Scorecard; r: WatchlistRow;
     return (
       <span
         className="score thin"
-        title={`${card.name}: too little data for a score. ${s.covered} of ${s.total} metrics had data, covering ${pctOf(s.coverage)} of the points (${pctOf(ctx.scoring.minCoverage ?? 0.6)} needed). On those metrics it would be ${s.rawPct}.${missingNames(s)}`}
+        title={`${scorecardName(card)}: too little data for a score. ${s.covered} of ${s.total} metrics had data, covering ${pctOf(s.coverage)} of the points (${pctOf(ctx.scoring.minCoverage ?? 0.6)} needed). On those metrics it would be ${s.rawPct}.${missingNames(s)}`}
       >
         <span className="badge-score sb-none">–</span>
         <CoverageBar coverage={s.coverage} />
@@ -186,7 +214,7 @@ export function ScoreBadge({ card, r, ctx }: { card: Scorecard; r: WatchlistRow;
   return (
     <span
       className="score"
-      title={`${card.name}: ${s.points} of ${s.max} possible points. Coverage ${pctOf(s.coverage)}: ${s.covered} of ${s.total} metrics had data.${missingNames(s)}`}
+      title={`${scorecardName(card)}: ${s.points} of ${s.max} possible points. Coverage ${pctOf(s.coverage)}: ${s.covered} of ${s.total} metrics had data.${missingNames(s)}`}
     >
       <span className={`badge-score sb-${scoreBand(s.pct)}`}>{s.pct}</span>
       <CoverageBar coverage={s.coverage} />
@@ -211,15 +239,16 @@ export const treblePeriodsOf = (r: WatchlistRow, ctx: Ctx): TreblePeriod[] =>
 /** "12 Nov" */
 export const shortDate = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
-/** Names of the core scorecards for a sentence: "Sundhet, Kvalitet & värdering and Utdelning". */
+/** Names of the core scorecards for a sentence: "Health, Quality & valuation and Dividend" (Swedish with the switch on SV). */
 export const coreNames = (ctx: Ctx, cards = coreCards(ctx)): string => {
-  const names = cards.map((c) => c.name);
+  const names = cards.map((c) => scorecardName(c));
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
 };
 
 const scoreCol = (card: Scorecard, defaultOn: boolean): ColumnDef => ({
   id: `score.${card.id}`,
   label: card.name,
+  header: () => scorecardName(card),
   title: `${card.description} (${card.origin}). 0–100 = points relative to the points possible on the metrics that had data; the bar underneath shows how much of the scorecard had data (none at full coverage). No score is shown when coverage is too low. Press ? for a legend.`,
   tier: "extra",
   section: "Scores",
@@ -248,7 +277,10 @@ export const TREND_CHOICES = [
   [182, "6M"],
   [365, "1Y"],
 ] as const;
-const trendLabel = (days: number) => TREND_CHOICES.find(([d]) => d === days)?.[1] ?? `${days}d`;
+export const trendLabel = (days: number) => TREND_CHOICES.find(([d]) => d === days)?.[1] ?? `${days}d`;
+const TREND_LONG: Record<number, string> = { 30: "1 month", 91: "3 months", 182: "6 months", 365: "1 year" };
+/** "Score change, 3 months": the spoken and tooltip form of "Δ 3M". */
+export const trendName = (days: number) => `Score change, ${TREND_LONG[days] ?? `${days} days`}`;
 
 /** The scorecard the change column follows: the list's lens, else Sundhet. */
 const trendCard = (ctx: Ctx) => ctx.scorecards.find((c) => c.id === ctx.lensId) ?? ctx.scorecards[0];
@@ -269,8 +301,9 @@ const trendCol: ColumnDef = {
   id: TREND_COL,
   label: "Score change",
   header: (ctx) => `Δ ${trendLabel(ctx.trendDays)}`,
+  srHeader: (ctx) => trendName(ctx.trendDays),
   title:
-    "How the list's scorecard (or Sundhet) has moved over the period set in Columns, scored from the key figures saved each day the list loads. Hover a value for what moved it.",
+    "Δ = change. How the list's scorecard (or Health) has moved over the period set in Columns, scored from the key figures saved each day the list loads. Hover a value for what moved it.",
   tier: "extra",
   section: "Scores",
   defaultOn: true,
@@ -282,7 +315,7 @@ const trendCol: ColumnDef = {
       .filter((c) => Math.abs(c.effect) >= 0.5)
       .slice(0, 3)
       .map((c) => `${criterionName(c.criterion)}: ${formatMetric(c.criterion.metric, c.from)} → ${formatMetric(c.criterion.metric, c.to)}`);
-    const tip = `${t.card.name}, ${trendLabel(ctx.trendDays)}: ${t.change.from.pct} → ${t.change.to.pct}${top.length ? "\n" + top.join("\n") : ""}`;
+    const tip = `${scorecardName(t.card)}, ${trendLabel(ctx.trendDays)}: ${t.change.from.pct} → ${t.change.to.pct}${top.length ? "\n" + top.join("\n") : ""}`;
     return (
       <span className={`trend-cell ${t.delta > 0 ? "pos" : t.delta < 0 ? "neg" : "muted"}`} title={tip}>
         {t.delta > 0 ? "▲ +" : t.delta < 0 ? "▼ −" : "± "}
@@ -393,8 +426,8 @@ const AFTER_SCORES: ColumnDef[] = [
   metricCol("roe", "Key Metrics"),
   metricCol("fcfMargin", "Key Metrics"),
   metricCol("debtToEquity", "Key Metrics"),
-  metricCol("dividendYield", "Key Metrics", { defaultOn: true }),
-  metricCol("payoutRatio", "Key Metrics", { defaultOn: true }),
+  dividendCol("dividendYield"),
+  dividendCol("payoutRatio"),
   metricCol("epsGrowth", "Key Metrics"),
   metricCol("revenueGrowth", "Key Metrics"),
 

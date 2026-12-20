@@ -615,8 +615,6 @@ input.sc-name { padding: 5px 8px; }
 }
 .trend { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 10px; }
 .trend-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
-.trend-periods { display: inline-flex; gap: 4px; }
-.trend-periods button { font-size: 11px; padding: 2px 8px; }
 .sparkline { display: block; width: 100%; height: 56px; }
 .spark-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
 .spark-mid { stroke: var(--border); stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
@@ -649,7 +647,6 @@ table { font-size: 14.5px; }
 tbody tr:hover td { background: var(--row-hover); }
 button, input, select, textarea { font-family: inherit; }
 button { border-radius: 5px; }
-button.active, .trend-periods button.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 :focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 
 .theme-toggle { display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; }
@@ -808,4 +805,115 @@ tbody tr.kb-active > td { border-top: 1px solid var(--accent); border-bottom: 1p
 }
 @media (max-width: 760px) {
   .legend li.touch-hint { display: list-item; }
+}
+
+/* ------------------------------------------------------------------ */
+/* Design round 2026-12-20: contrast, hit areas, phone toolbar          */
+/* ------------------------------------------------------------------ */
+
+/* White on the green badge reaches 4.87:1 (was 4.35); still reads as green. */
+:root { --tl-good: #1d8150; }
+/* Controls need 3:1 against what is around them (WCAG 1.4.11); dividers keep --border. */
+:root { --border-strong: #5a756e; }
+:root[data-theme="dark"] { --border-strong: #6b7d75; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --border-strong: #6b7d75; }
+}
+input, select, textarea, button { border-color: var(--border-strong); }
+.treble-filter:not(:disabled) { border-color: color-mix(in srgb, var(--brass) 70%, var(--border-strong)); }
+
+/* Traffic lights: a shape per state, so the colour is never the only cue. */
+.tl { box-shadow: inset 0 0 0 1px rgb(0 0 0 / .28); }
+.tl-ok { border-radius: 1px; transform: rotate(45deg) scale(.9); }
+.tl-bad { border-radius: 1px; }
+.legend-lights { gap: 10px !important; align-items: center; }
+
+/*
+ * Hit areas. The glyphs keep their size; an invisible layer around each
+ * control makes it at least 28×28 with a mouse and 44×44 on a touch screen.
+ */
+button, summary { position: relative; }
+button::after, summary::after {
+  content: ""; position: absolute; left: 50%; top: 50%;
+  width: max(100%, 28px); height: max(100%, 28px); transform: translate(-50%, -50%);
+}
+.group-actions .icon { min-width: 28px; height: 28px; margin: -6px 0; }
+.picker label { min-height: 28px; }
+@media (pointer: coarse) {
+  button::after, summary::after { width: max(100%, 44px); height: max(100%, 44px); }
+  input:not([type="checkbox"]):not([type="radio"]), select { min-height: 44px; }
+  .picker label { min-height: 44px; }
+  .side-list, .side-group-head { min-height: 44px; }
+  /* Rename and delete a category: a full 44 px each, not 4 px apart. */
+  .group-actions { gap: 0; }
+  .group-actions .icon { width: 44px; height: 44px; margin: 0; }
+  .breadcrumb .crumb-link { min-height: 44px; }
+}
+
+/* The one period picker on the stock page. */
+.range-picker { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.range-picker button { font: 600 14px/1 var(--font-cond); letter-spacing: .02em; min-width: 40px; height: 30px; padding: 0 10px; }
+@media (pointer: coarse) {
+  .range-picker { gap: 0; }
+  .range-picker button { min-width: 44px; height: 36px; }
+}
+
+/* Previous / next stock: the neighbour's ticker, the same width either way. */
+.nav-step { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 120px; }
+.nav-step:disabled .nav-sym { font-style: italic; }
+
+/* A filter that hides every row */
+.table-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 28px 12px; text-align: center; color: var(--muted); }
+.table-empty p { margin: 0; color: var(--text); }
+.hits-none { margin: 0; padding: 8px 10px; font-size: 14px; color: var(--muted); }
+
+.refresh-icon { display: none; }
+.toolbar-tools { display: flex; gap: 12px; align-items: center; }
+
+@media (max-width: 760px) {
+  /* Header: Refresh becomes ↻, and every button gets its 44 px without the row wrapping. */
+  main > header { gap: 10px; flex-wrap: nowrap; }
+  main > header h1 { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .refresh { width: 34px; height: 34px; padding: 0; flex: none; }
+  .refresh-icon { display: inline; font-size: 18px; }
+  .refresh-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  main > header .theme-toggle { flex: none; }
+  main > header > button:last-child { margin-left: 0; }
+
+  /* Table toolbar in two rows: search, count and trebles; then Rank by, Edit and Columns. */
+  .toolbar.with-search { flex-wrap: wrap; gap: 8px; }
+  .toolbar.with-search .search-field { flex: 1 1 0; min-width: 0; order: 0; }
+  .toolbar.with-search .search-field input { width: 100%; }
+  .toolbar .spacer { display: none; }
+  .toolbar .progress { order: 3; flex: 1 1 100%; }
+  .toolbar-tools { flex: 1 1 100%; gap: 6px; }
+  .toolbar-tools .lens-picker { flex: 1 1 auto; min-width: 0; }
+  .toolbar-tools .lens-picker label { min-width: 0; flex: 1 1 auto; }
+  .toolbar-tools .lens-picker select { flex: 1 1 auto; min-width: 0; max-width: none; width: 100%; }
+  .treble-filter { white-space: nowrap; }
+  .count-of { white-space: nowrap; }
+
+  /* Header cells on one line; the table swipes sideways anyway. */
+  th { white-space: nowrap; }
+  th .th-label { max-width: none; }
+
+  .nav-step { min-width: 0; }
+  .breadcrumb > button.nav-step { width: 44px; height: 44px; justify-content: center; }
+}
+@media (pointer: fine) { select { min-height: 28px; } }
+.picker > button { white-space: nowrap; }
+@media (pointer: coarse) {
+  /* Stacked buttons in the drawer: each one a full 44 px, so their hit areas do not overlap. */
+  .side-card, .side-link, .side-more > summary, .side-actions button { min-height: 44px; }
+  .side-more > summary { display: flex; align-items: center; }
+}
+@media (pointer: coarse) {
+  th { height: 44px; }
+  button.link { min-height: 44px; }
+}
+@media (max-width: 760px) {
+  /* Header buttons 36 px apart from centre to centre plus 8 px gaps: 44 px each without overlapping. */
+  main > header { gap: 8px; }
+  .menu-btn { flex: none; margin-left: 0; }
+  main > header .theme-toggle, .refresh { width: 36px; height: 36px; }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { columnName } from "../metricNames";
+import { columnName, scorecardName } from "../metricNames";
 import { paysDividend, scoreBand, score, skipsCard } from "../../shared/scoring";
 import type { Candle, HistoryRange, StockMeta, WatchlistRow } from "../../shared/types";
 import type { TreblePeriod } from "../../shared/scoreHistory";
@@ -8,12 +8,19 @@ import { COLUMNS, SKIPPED_TITLE, TREND_COL, coreCards, coreNames, isTreble, meta
 import { fmtBig, fmtNum, fmtPct, sameCurrency, toBase, tone } from "../format";
 import { HorseIcon } from "./HorseIcon";
 import { PriceChart } from "./PriceChart";
+import { RangePicker, type RangeOption } from "./RangePicker";
 import { ScorePanel } from "./ScorePanel";
 import { StockInfo } from "./StockInfo";
 import { TrebleIcon } from "./WatchlistTable";
 import { WhyPanel } from "./WhyPanel";
 
-const RANGES: HistoryRange[] = ["6mo", "1y", "2y", "5y"];
+/** Price chart periods, written like every other period in the app. */
+export const PRICE_RANGES: RangeOption<HistoryRange>[] = [
+  { label: "6M", value: "6mo" },
+  { label: "1Y", value: "1y" },
+  { label: "2Y", value: "2y" },
+  { label: "5Y", value: "5y" },
+];
 type Tab = "overview" | "scores" | "info";
 
 interface Props {
@@ -118,11 +125,25 @@ export function DetailPanel({ row, ctx, listName, peers, lensId, prev, next, onB
         </button>
         <span className="muted"> › {q.symbol}</span>
         <span className="spacer" />
-        <button disabled={!prev} onClick={() => prev && onNavigate(prev)} title="Previous in list (←)">
-          ‹<span className="nav-sym"> {prev ?? ""}</span>
+        <button
+          className="nav-step"
+          disabled={!prev}
+          onClick={() => prev && onNavigate(prev)}
+          aria-label={prev ? `Previous stock: ${prev}` : "No previous stock: this is the first in the list"}
+          title={prev ? `Previous in list: ${prev} (←)` : "First in the list"}
+        >
+          <span aria-hidden="true">‹</span>
+          <span className="nav-sym" aria-hidden="true">{prev ?? "First"}</span>
         </button>
-        <button disabled={!next} onClick={() => next && onNavigate(next)} title="Next in list (→)">
-          <span className="nav-sym">{next ?? ""} </span>›
+        <button
+          className="nav-step"
+          disabled={!next}
+          onClick={() => next && onNavigate(next)}
+          aria-label={next ? `Next stock: ${next}` : "No next stock: this is the last in the list"}
+          title={next ? `Next in list: ${next} (→)` : "Last in the list"}
+        >
+          <span className="nav-sym" aria-hidden="true">{next ?? "Last"}</span>
+          <span aria-hidden="true">›</span>
         </button>
       </nav>
 
@@ -174,14 +195,14 @@ export function DetailPanel({ row, ctx, listName, peers, lensId, prev, next, onB
                   key={c.id}
                   className="mini-score"
                   onClick={() => setTab("scores")}
-                  title={skipped ? `${c.name}: ${SKIPPED_TITLE}` : `${c.name}: ${s.covered}/${s.total} metrics`}
+                  title={skipped ? `${scorecardName(c)}: ${SKIPPED_TITLE}` : `${scorecardName(c)}: ${s.covered}/${s.total} metrics`}
                 >
                   {skipped ? (
                     <span className="badge-score sb-skip">no div.</span>
                   ) : (
                     <span className={`badge-score sb-${scoreBand(s.pct) ?? "none"}`}>{s.pct ?? "–"}</span>
                   )}
-                  <small>{c.name}</small>
+                  <small>{scorecardName(c)}</small>
                 </button>
               );
             })}
@@ -214,11 +235,7 @@ export function DetailPanel({ row, ctx, listName, peers, lensId, prev, next, onB
               onShowAll={() => setTab("scores")}
             />
             <div className="ranges">
-              {RANGES.map((r) => (
-                <button key={r} className={r === range ? "active" : ""} onClick={() => setRange(r)}>
-                  {r}
-                </button>
-              ))}
+              <RangePicker label="Price chart period" options={PRICE_RANGES} value={range} onChange={setRange} />
             </div>
             {error ? <p className="neg">{error}</p> : candles ? <PriceChart candles={candles} /> : <div className="chart loading">Loading…</div>}
             <dl className="stats">

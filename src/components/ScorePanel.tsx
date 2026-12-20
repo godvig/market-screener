@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { scorecardName } from "../metricNames";
 import { criterionName } from "../metricNames";
 import { MANUAL_LEVELS, type ManualKey, type MetricKey } from "../../shared/metrics";
 import { score, scoreBand, skipsCard } from "../../shared/scoring";
@@ -46,7 +47,7 @@ export function ScorePanel({ row, ctx, onAssess }: Props) {
                 <span className={`badge-score sb-${scoreBand(s.pct) ?? "none"}`}>{s.pct ?? "–"}</span>
               )}
               <span className="score-name">
-                <strong>{card.name}</strong>
+                <strong>{scorecardName(card)}</strong>
                 <small className="muted">
                   {fmtPts(s.points)} of {fmtPts(s.max)} pts · {s.covered}/{s.total} metrics ({Math.round(s.coverage * 100)} % of the points) · {card.origin}
                 </small>

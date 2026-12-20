@@ -22,14 +22,6 @@ const RISK_FREE = 2;
 /** Fixed demo rates: SEK per unit of each currency. */
 const RATES: Record<string, number> = { SEK: 1, USD: 10.6, EUR: 11.5, GBP: 13.6, NOK: 0.98, DKK: 1.54, CHF: 12.1 };
 
-/** Names for the demo tickers (the prices and key figures are still made up). */
-const NAMES: Record<string, string> = {
-  "ATCO-A.ST": "Atlas Copco A", "SAND.ST": "Sandvik", "HM-B.ST": "H&M B", "SHB-A.ST": "Handelsbanken A",
-  "SEB-A.ST": "SEB A", "TELIA.ST": "Telia Company", "AZN.ST": "AstraZeneca", GOOGL: "Alphabet Inc.",
-  AMZN: "Amazon.com Inc.", META: "Meta Platforms", QQQ: "Invesco QQQ Trust", VT: "Vanguard Total World Stock ETF",
-  "NOVO-B.CO": "Novo Nordisk B", "SAP.DE": "SAP SE", "NESN.SW": "Nestlé S.A.",
-};
-
 /** Listing currency from the ticker suffix. */
 const currencyOf = (symbol: string, fallback: string) =>
   symbol.endsWith(".ST") ? "SEK" : symbol.endsWith(".CO") ? "DKK" : symbol.endsWith(".SW") ? "CHF"
@@ -88,7 +80,7 @@ async function row(symbol: string, store: UserStore | null): Promise<WatchlistRo
     if (!q) throw new Error(`${symbol} not found`);
     const quote: Quote = {
       ...q,
-      name: NAMES[symbol] ?? q.name.replace(" (demo)", ""),
+      name: q.name.replace(" (demo)", ""),
       currency: currencyOf(symbol, q.currency),
       source: "demo",
     } as Quote;
@@ -169,14 +161,9 @@ export const demoApi = {
     const store = savedStore();
     return Object.fromEntries(await Promise.all(symbols.map(async (s) => [s, demoSnapshots(await row(s, store))] as const)));
   },
-  search: async (q: string): Promise<SearchResult[]> => {
-    const hits = await mockProvider.search!(q);
-    const typed = q.trim().toUpperCase();
-    // Any ticker works in the demo, so offer what was typed as well.
-    return typed && !hits.some((h) => h.symbol === typed)
-      ? [...hits, { symbol: typed, name: `${typed} (demo data)`, exchange: "DEMO" }]
-      : hits;
-  },
+  // A fixed catalogue of well-known tickers, so "Tesla" or "Volvo" finds them. Unknown text finds
+  // nothing here; the search field then says the demo has no live search.
+  search: (q: string): Promise<SearchResult[]> => mockProvider.search!(q),
   // Nothing on a server: useStore falls back to the copy in this browser, or the demo setup.
   getStore: async (): Promise<UserStore | null> => savedStore() ?? DEMO_STORE,
   saveStore: async (store: UserStore): Promise<UserStore> => store,

@@ -3,27 +3,93 @@
 import type { Candle, Fundamentals, HistoryRange, Quote, SearchResult } from "../../shared/types";
 import { rangeToDays, type MarketProvider } from "./types";
 
-const NAMES: Record<string, [string, string]> = {
-  "VOLV-B.ST": ["Volvo AB ser. B", "SEK"],
-  "ERIC-B.ST": ["Ericsson B", "SEK"],
-  "INVE-B.ST": ["Investor AB ser. B", "SEK"],
-  "ASML.AS": ["ASML Holding N.V.", "EUR"],
-  AAPL: ["Apple Inc.", "USD"],
-  MSFT: ["Microsoft Corporation", "USD"],
-  NVDA: ["NVIDIA Corporation", "USD"],
-  SPY: ["SPDR S&P 500 ETF Trust", "USD"],
+/**
+ * The demo's catalogue: well-known tickers with their real names and
+ * exchanges, so a search for "Tesla" or "Volvo" finds what a visitor expects.
+ * Prices and every figure are still made up; `price` and `cap` (market cap in
+ * the listing currency) only set the order of magnitude, so a made-up H&M is
+ * not worth a trillion. Any other ticker still gets data, on a generic scale.
+ */
+interface DemoStock {
+  name: string;
+  currency: string;
+  exchange: string;
+  price: number;
+  cap: number;
+}
+const bn = 1e9;
+const tn = 1e12;
+const stock = (name: string, currency: string, exchange: string, price: number, cap: number): DemoStock => ({ name, currency, exchange, price, cap });
+const STO = "Nasdaq Stockholm";
+export const DEMO_CATALOGUE: Record<string, DemoStock> = {
+  "VOLV-B.ST": stock("Volvo B", "SEK", STO, 280, 570 * bn),
+  "ERIC-B.ST": stock("Ericsson B", "SEK", STO, 85, 280 * bn),
+  "INVE-B.ST": stock("Investor B", "SEK", STO, 290, 890 * bn),
+  "ATCO-A.ST": stock("Atlas Copco A", "SEK", STO, 170, 820 * bn),
+  "SAND.ST": stock("Sandvik", "SEK", STO, 230, 290 * bn),
+  "HM-B.ST": stock("H&M B", "SEK", STO, 160, 250 * bn),
+  "SHB-A.ST": stock("Handelsbanken A", "SEK", STO, 120, 240 * bn),
+  "SEB-A.ST": stock("SEB A", "SEK", STO, 160, 330 * bn),
+  "SWED-A.ST": stock("Swedbank A", "SEK", STO, 250, 280 * bn),
+  "TELIA.ST": stock("Telia Company", "SEK", STO, 32, 125 * bn),
+  "AZN.ST": stock("AstraZeneca", "SEK", STO, 1450, 2.3 * tn),
+  "ABB.ST": stock("ABB Ltd", "SEK", STO, 560, 1.05 * tn),
+  "ASSA-B.ST": stock("Assa Abloy B", "SEK", STO, 320, 355 * bn),
+  "ESSITY-B.ST": stock("Essity B", "SEK", STO, 290, 205 * bn),
+  "EVO.ST": stock("Evolution", "SEK", STO, 1000, 210 * bn),
+  "SKF-B.ST": stock("SKF B", "SEK", STO, 210, 95 * bn),
+  AAPL: stock("Apple Inc.", "USD", "NASDAQ", 230, 3.4 * tn),
+  MSFT: stock("Microsoft Corporation", "USD", "NASDAQ", 450, 3.3 * tn),
+  NVDA: stock("NVIDIA Corporation", "USD", "NASDAQ", 140, 3.4 * tn),
+  GOOGL: stock("Alphabet Inc. A", "USD", "NASDAQ", 180, 2.2 * tn),
+  AMZN: stock("Amazon.com Inc.", "USD", "NASDAQ", 210, 2.2 * tn),
+  META: stock("Meta Platforms", "USD", "NASDAQ", 600, 1.5 * tn),
+  TSLA: stock("Tesla, Inc.", "USD", "NASDAQ", 350, 1.1 * tn),
+  NFLX: stock("Netflix, Inc.", "USD", "NASDAQ", 900, 390 * bn),
+  SPOT: stock("Spotify Technology", "USD", "NYSE", 550, 110 * bn),
+  JPM: stock("JPMorgan Chase & Co.", "USD", "NYSE", 240, 680 * bn),
+  V: stock("Visa Inc.", "USD", "NYSE", 310, 600 * bn),
+  KO: stock("The Coca-Cola Company", "USD", "NYSE", 70, 300 * bn),
+  DIS: stock("The Walt Disney Company", "USD", "NYSE", 110, 200 * bn),
+  // For an ETF the "market cap" is the assets in the fund.
+  SPY: stock("SPDR S&P 500 ETF Trust", "USD", "NYSE Arca", 600, 600 * bn),
+  QQQ: stock("Invesco QQQ Trust", "USD", "NASDAQ", 520, 320 * bn),
+  VT: stock("Vanguard Total World Stock ETF", "USD", "NYSE Arca", 125, 45 * bn),
+  "ASML.AS": stock("ASML Holding N.V.", "EUR", "Euronext Amsterdam", 700, 275 * bn),
+  "SAP.DE": stock("SAP SE", "EUR", "XETRA", 250, 290 * bn),
+  "SIE.DE": stock("Siemens AG", "EUR", "XETRA", 200, 160 * bn),
+  "MC.PA": stock("LVMH Moët Hennessy Louis Vuitton", "EUR", "Euronext Paris", 660, 330 * bn),
+  "NOKIA.HE": stock("Nokia Oyj", "EUR", "Nasdaq Helsinki", 4.5, 25 * bn),
+  "NOVO-B.CO": stock("Novo Nordisk B", "DKK", "Nasdaq Copenhagen", 500, 2.2 * tn),
+  "NESN.SW": stock("Nestlé S.A.", "CHF", "SIX Swiss Exchange", 85, 220 * bn),
+  "EQNR.OL": stock("Equinor ASA", "NOK", "Oslo Børs", 250, 650 * bn),
+  "SHEL.L": stock("Shell plc", "GBP", "London Stock Exchange", 26, 160 * bn),
+  "ULVR.L": stock("Unilever PLC", "GBP", "London Stock Exchange", 48, 120 * bn),
 };
 
 /**
- * Rough price levels for the demo tickers, so a made-up price still looks
- * like the right order of magnitude. Each walk is scaled to end near its level.
+ * Catalogue entries matching a search, best first: a ticker that starts with
+ * the text, then a name with a word that does, then any other match.
  */
-const PRICE_LEVEL: Record<string, number> = {
-  "VOLV-B.ST": 280, "ERIC-B.ST": 85, "INVE-B.ST": 290, "ATCO-A.ST": 170, "SAND.ST": 230, "HM-B.ST": 160,
-  "SHB-A.ST": 120, "SEB-A.ST": 160, "TELIA.ST": 32, "AZN.ST": 1450,
-  AAPL: 230, MSFT: 450, NVDA: 140, GOOGL: 180, AMZN: 210, META: 600, SPY: 600, QQQ: 520, VT: 125,
-  "ASML.AS": 700, "NOVO-B.CO": 500, "SAP.DE": 250, "NESN.SW": 85,
-};
+export function searchCatalogue(query: string, max = 8): SearchResult[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const rank = ([symbol, s]: [string, DemoStock]) => {
+    const sym = symbol.toLowerCase();
+    const name = s.name.toLowerCase();
+    if (sym === q || sym.split(/[.-]/)[0] === q) return 0;
+    if (sym.startsWith(q)) return 1;
+    if (name.split(/[\s,.&-]+/).some((w) => w.startsWith(q))) return 2;
+    if (sym.includes(q) || name.includes(q)) return 3;
+    return -1;
+  };
+  return Object.entries(DEMO_CATALOGUE)
+    .map((e) => [e, rank(e)] as const)
+    .filter(([, r]) => r >= 0)
+    .sort((a, b) => a[1] - b[1])
+    .slice(0, max)
+    .map(([[symbol, s]]) => ({ symbol, name: s.name, exchange: s.exchange }));
+}
 
 function seeded(seedText: string) {
   let h = 2166136261;
@@ -55,7 +121,7 @@ function walk(symbol: string): Candle[] {
     const lo = Math.min(open, price) * (1 - rand() * vol * 0.5);
     out.push({ time: d.toISOString().slice(0, 10), open, high: hi, low: lo, close: price, volume: Math.round(1e6 * (0.5 + rand())) });
   }
-  const level = PRICE_LEVEL[symbol];
+  const level = DEMO_CATALOGUE[symbol]?.price;
   if (level == null || !out.length) return out;
   const k = (level * (0.85 + rand() * 0.3)) / out[out.length - 1].close;
   return out.map((c) => ({ ...c, open: c.open * k, high: c.high * k, low: c.low * k, close: c.close * k }));
@@ -86,18 +152,20 @@ export const mockProvider: MarketProvider = {
       const prev = h[h.length - 2];
       const year = h.slice(-252).map((c) => c.close);
       const rand = seeded(symbol + "fundamentals");
-      const [name, currency] = NAMES[symbol] ?? [`${symbol} (demo)`, "USD"];
+      const known = DEMO_CATALOGUE[symbol];
+      const [name, currency] = known ? [known.name, known.currency] : [`${symbol} (demo)`, "USD"];
       const { pe, dividendYield, payoutRatio } = profile(symbol);
       return {
         symbol,
         name,
         currency,
-        exchange: "DEMO",
+        exchange: known?.exchange ?? "DEMO",
         price: last.close,
         change: last.close - prev.close,
         changePct: (last.close / prev.close - 1) * 100,
         volume: last.volume,
-        marketCap: Math.round(1e9 * (5 + rand() * 2000)),
+        // Scaled with the made-up price, so cap and price move together; unknown tickers get a mid-cap.
+        marketCap: Math.round(known ? (known.cap * last.close) / known.price : 1e9 * (2 + rand() * 60)),
         pe,
         dividendYield,
         dividendPerShare: (last.close * dividendYield) / 100,
@@ -180,9 +248,6 @@ export const mockProvider: MarketProvider = {
   },
 
   async search(query): Promise<SearchResult[]> {
-    const q = query.toUpperCase();
-    return Object.entries(NAMES)
-      .filter(([s, [n]]) => s.includes(q) || n.toUpperCase().includes(q))
-      .map(([symbol, [name]]) => ({ symbol, name, exchange: "DEMO" }));
+    return searchCatalogue(query);
   },
 };

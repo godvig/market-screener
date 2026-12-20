@@ -2,6 +2,19 @@
 
 Notable changes, newest first.
 
+## 2026-12-20 – Design and accessibility round
+
+- **Empty filter:** when the search field filters out every stock in the list, the table gives way to "No stock in this list matches …" with a *Clear* button, instead of an empty grid of headers.
+- **"–" for no dividend:** dividend yield and payout ratio show "–" (titled *Pays no dividend*) for a company that pays none, instead of "0.0 %". "–" means there is nothing to measure; "0.0 %" would read as a measured value. These cells sort with the missing values.
+- **Larger hit areas:** every button and toggle is at least 28×28 px with a mouse and 44×44 px on a touch screen, without making the icons bigger. Icon buttons (×, ✎, carets) have names for screen readers. On phones, rename and delete in the sidebar are spaced apart.
+- **Contrast:** the green score badge is darker (4.9:1 against its white text). Inputs, selects and buttons get a stronger border (at least 3:1 against the background). The traffic-light dots also differ in shape (circle, diamond, square), so colour is not the only cue; the legend explains them and *Δ 3M* ("Score change, 3 months").
+- **Phone toolbar:** the search field moves into the table toolbar on narrow screens, which now fits in two rows, and the table starts about 85 px higher at 390 px. Column headers stay on one line.
+- **One range picker** for the price chart and the score history, with equal-sized buttons that say which one is chosen. Previous/next on the stock page name the stock they lead to and are the same width.
+- **Market cap** reads "1.22 tn", "250.3 bn" and "12.5 m".
+- **Demo:** about 40 known tickers with plausible prices and market caps, searchable by symbol or name. Text the demo does not know says "No match in the demo. Clone the repo for live search." instead of offering it as a ticker.
+- **English names for the core scorecards:** *Health*, *Quality & valuation* and *Dividend*, which follow the EN/SV switch like the key figures. Ids and your own scorecards are unchanged.
+- Sidebar lists and sortable column headers can be reached and used with the keyboard. New README screenshots.
+
 ## 2026-12-20 – One search field, keyboard, tips in the legend
 
 - **One search field** replaces the two look-alike boxes ("Add ticker or search…" in the header and "Filter by symbol or name…" above the table). Typing filters the list at once; stocks that match but are not in the list are offered under *Add to this list*, and one already in the list is never offered again. Enter on its own adds nothing: pick a suggestion with a click, or ↓ and Enter. A ticker the search does not know can still be added when typed like one (`NOKIA`, `sand.st`). Esc clears the field, a second Esc leaves it. A stock just added is highlighted and scrolled into view.

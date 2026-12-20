@@ -47,5 +47,27 @@ export function metricName(key: string, english?: string): string {
 /** A scorecard criterion's name: its own label in English, the key figure's Swedish name in Swedish. */
 export const criterionName = (c: { metric: string; label: string }): string => metricName(c.metric, c.label);
 
-/** A table column's name: translated when the column is a key figure. */
-export const columnName = (c: { id: string; label: string }): string => (METRIC_BY_KEY.has(c.id as MetricKey) ? metricName(c.id, c.label) : c.label);
+/** A table column's name: translated when the column is a key figure or a core scorecard. */
+export const columnName = (c: { id: string; label: string }): string =>
+  METRIC_BY_KEY.has(c.id as MetricKey)
+    ? metricName(c.id, c.label)
+    : c.id.startsWith("score.")
+      ? scorecardName({ id: c.id.slice(6), name: c.label })
+      : c.label;
+
+/**
+ * The three core scorecards keep Swedish names from the spreadsheets they came
+ * from. With the switch on EN they are shown in English, so a visitor who does
+ * not read Swedish is not met by an unexplained word. Only the name shown
+ * changes: ids, saved data and the user's own scorecards are untouched.
+ */
+export const CORE_NAMES_EN: Record<string, string> = {
+  sundhet: "Health",
+  quality: "Quality & valuation",
+  dividend: "Dividend",
+};
+
+/** A scorecard's name as shown, in the chosen language. */
+export function scorecardName(card: { id: string; name: string }, language: MetricLang = lang): string {
+  return language === "en" ? (CORE_NAMES_EN[card.id] ?? card.name) : card.name;
+}

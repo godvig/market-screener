@@ -10,10 +10,10 @@ import {
 } from "@tanstack/react-table";
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import type { WatchlistRow } from "../../shared/types";
-import { TREND_COL, columnCoverage, coreNames, customOf, isTreble, metaOf, moveColumn, shortDate, treblePeriodsOf, visibleColumns, type Ctx } from "../columns";
+import { TREND_COL, columnCoverage, coreCards, coreNames, customOf, isTreble, metaOf, moveColumn, shortDate, treblePeriodsOf, visibleColumns, type Ctx } from "../columns";
 import { HorseIcon } from "./HorseIcon";
 import { shortcutBlocked } from "../keys";
-import { keepHighlight, matchesFilter, stepHighlight } from "../search";
+import { emptyFilterText, keepHighlight, matchesFilter, stepHighlight } from "../search";
 
 const col = createColumnHelper<WatchlistRow>();
 
@@ -22,6 +22,10 @@ interface Props {
   ctx: Ctx;
   /** Text from the search field: only rows whose symbol or name contains it are shown. */
   filter: string;
+  /** Empties the search field, from the "nothing matches" state. */
+  onClearFilter?: () => void;
+  /** The search field itself, when it sits in the toolbar (phones) rather than the page header. */
+  search?: ReactNode;
   /** A stock just added: highlighted and scrolled to once its row has loaded. */
   justAdded?: string;
   /** The keys have moved the highlight on, so `justAdded` no longer holds it. */
@@ -46,13 +50,15 @@ const LOW_COVERAGE = 0.6;
 
 interface ColMeta {
   title?: string;
+  /** Spoken header, when the visible one is a symbol. */
+  srHeader?: string;
   divider?: boolean;
   lens?: boolean;
   left?: boolean;
   coverage?: number | null;
 }
 
-export function WatchlistTable({ rows, ctx, filter, justAdded, onJustAddedShown, columnIds, onColumns, toolbar, progress, onOpen, onRemove, onFix, lensId }: Props) {
+export function WatchlistTable({ rows, ctx, filter, onClearFilter, search, justAdded, onJustAddedShown, columnIds, onColumns, toolbar, progress, onOpen, onRemove, onFix, lensId }: Props) {
   const lensCol = lensId ? `score.${lensId}` : undefined;
   const [sorting, setSorting] = useState<SortingState>(() => (lensCol ? [{ id: lensCol, desc: true }] : []));
   // Picking another lens (or opening another list) re-ranks by it.
@@ -70,7 +76,7 @@ export function WatchlistTable({ rows, ctx, filter, justAdded, onJustAddedShown,
     }
     return out;
   }, [rows, trebles, ctx]);
-  const trebleTitle = `Treble: green on ${coreNames(ctx)}, each with enough data (a company that pays no dividend is judged without Utdelning). A starting point for a closer look, not a buy signal on its own.`;
+  const trebleTitle = `Treble: green on ${coreNames(ctx)}, each with enough data (a company that pays no dividend is judged without ${coreNames(ctx, coreCards(ctx).filter((c) => c.id === "dividend"))}). A starting point for a closer look, not a buy signal on its own.`;
   const [dragId, setDragId] = useState<string | null>(null);
   const [drop, setDrop] = useState<{ id: string; after: boolean } | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -221,7 +227,7 @@ export function WatchlistTable({ rows, ctx, filter, justAdded, onJustAddedShown,
         col.accessor((r) => d.value(r, ctx) ?? undefined, {
           id: d.id,
           header: d.header ? d.header(ctx) : columnName(d),
-          meta: { title: d.title, lens: d.id === lensCol, divider: d.id === firstExtra, left: d.align === "left", coverage: coverage.get(d.id) } satisfies ColMeta,
+          meta: { title: d.srHeader ? `${d.srHeader(ctx)}. ${d.title ?? ""}` : d.title, srHeader: d.srHeader?.(ctx), lens: d.id === lensCol, divider: d.id === firstExtra, left: d.align === "left", coverage: coverage.get(d.id) } satisfies ColMeta,
           sortingFn: "basic",
           sortUndefined: "last",
           sortDescFirst: !d.ascFirst,
@@ -233,8 +239,9 @@ export function WatchlistTable({ rows, ctx, filter, justAdded, onJustAddedShown,
         header: "",
         cell: (c) => (
           <button
-            className="icon"
+            className="icon remove"
             title="Remove from this list"
+            aria-label={`Remove ${c.row.original.quote.symbol} from this list`}
             onClick={(e) => {
               e.stopPropagation();
               onRemove(c.row.original.quote.symbol);
@@ -305,11 +312,13 @@ export function WatchlistTable({ rows, ctx, filter, justAdded, onJustAddedShown,
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   const highlightRow = highlight ? rows.find((r) => r.quote.symbol === highlight) : undefined;
+  const emptyText = emptyFilterText(filter, visible.length, rows.length);
 
   return (
     <div className="card">
-      <div className="toolbar">
-        <span className="muted">
+      <div className={`toolbar${search ? " with-search" : ""}`}>
+        {search}
+        <span className="muted count-of">
           {table.getRowModel().rows.length} of {rows.length}
         </span>
         <button
@@ -324,12 +333,12 @@ export function WatchlistTable({ rows, ctx, filter, justAdded, onJustAddedShown,
         </button>
         {progress && <span className="progress">{progress}</span>}
         <div className="spacer" />
-        {toolbar}
+        <div className="toolbar-tools">{toolbar}</div>
       </div>
       <span className="visually-hidden" aria-live="polite">
         {highlightRow ? `${highlightRow.quote.symbol} ${metaOf(highlightRow, ctx)?.name ?? highlightRow.quote.name}, press Enter to open` : ""}
       </span>
-      <div className="table-wrap" ref={wrapRef}>
+      <div className="table-wrap" ref={wrapRef} hidden={!!emptyText}>
         <table>
           <thead>
             {table.getHeaderGroups().map((hg) => (
@@ -342,6 +351,7 @@ export function WatchlistTable({ rows, ctx, filter, justAdded, onJustAddedShown,
                   return (
                     <th
                       key={h.id}
+                      aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined}
                       title={
                         LOCKED.has(id) || id === "remove"
                           ? meta?.title
@@ -350,6 +360,18 @@ export function WatchlistTable({ rows, ctx, filter, justAdded, onJustAddedShown,
                               .join(" · ")
                       }
                       onClick={h.column.getCanSort() ? h.column.getToggleSortingHandler() : undefined}
+                      // Sorting from the keyboard: Tab to a header, Enter or Space.
+                      tabIndex={h.column.getCanSort() ? 0 : undefined}
+                      onKeyDown={
+                        h.column.getCanSort()
+                          ? (e) => {
+                              if (e.key !== "Enter" && e.key !== " ") return;
+                              e.preventDefault();
+                              e.stopPropagation();
+                              h.column.toggleSorting(undefined, e.shiftKey);
+                            }
+                          : undefined
+                      }
                       className={[
                         h.column.getCanSort() ? "sortable" : "",
                         meta?.divider ? "divider" : "",
@@ -362,8 +384,15 @@ export function WatchlistTable({ rows, ctx, filter, justAdded, onJustAddedShown,
                       {...dragProps(id)}
                     >
                       <span className="th-label">
-                        {flexRender(h.column.columnDef.header, h.getContext())}
-                        {sorted === "asc" ? " ▲" : sorted === "desc" ? " ▼" : ""}
+                        {meta?.srHeader ? (
+                          <>
+                            <span aria-hidden="true">{flexRender(h.column.columnDef.header, h.getContext())}</span>
+                            <span className="visually-hidden">{meta.srHeader}</span>
+                          </>
+                        ) : (
+                          flexRender(h.column.columnDef.header, h.getContext())
+                        )}
+                        {sorted && <span aria-hidden="true">{sorted === "asc" ? " ▲" : " ▼"}</span>}
                       </span>
                       {low && <span className="th-cov">{Math.round(meta!.coverage! * 100)} % data</span>}
                     </th>
@@ -398,6 +427,26 @@ export function WatchlistTable({ rows, ctx, filter, justAdded, onJustAddedShown,
           </tbody>
         </table>
       </div>
+      <EmptyFilter text={emptyText} onClear={onClearFilter} />
+    </div>
+  );
+}
+
+/**
+ * What the table says when the search text hides every row: which text, and
+ * one click to clear it. The search field's own "Add to this list" offer
+ * stays open above it, so a stock that is not in the list is still one pick away.
+ */
+export function EmptyFilter({ text, onClear }: { text: string | null; onClear?: () => void }) {
+  if (!text) return null;
+  return (
+    <div className="table-empty" role="status">
+      <p>{text}</p>
+      {onClear && (
+        <button type="button" onClick={onClear}>
+          Clear
+        </button>
+      )}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useId, useMemo, useState } from "react";
 import type { SearchResult } from "../../shared/types";
-import { api } from "../api";
-import { addSuggestions, fieldKey } from "../search";
+import { api, IS_DEMO } from "../api";
+import { addSuggestions, fieldKey, searchNote } from "../search";
 
 interface Props {
   /** The text, which also filters the list as it is typed. */
@@ -10,6 +10,8 @@ interface Props {
   /** Symbols already in the list: never offered again. */
   listed: string[];
   onAdd: (symbol: string) => void;
+  /** A shorter placeholder, for the narrow field next to the count on a phone. */
+  compact?: boolean;
 }
 
 /**
@@ -17,8 +19,10 @@ interface Props {
  * but are not in the list are offered under "Add to this list". Adding is
  * always an explicit choice: a click, or arrow down and Enter.
  */
-export const SearchField = forwardRef<HTMLInputElement, Props>(function SearchField({ value, onChange, listed, onAdd }, ref) {
+export const SearchField = forwardRef<HTMLInputElement, Props>(function SearchField({ value, onChange, listed, onAdd, compact }, ref) {
   const [hits, setHits] = useState<SearchResult[]>([]);
+  /** The text the current hits answer, so "no match" is only said once the search is back. */
+  const [hitsFor, setHitsFor] = useState<string | null>(null);
   const [active, setActive] = useState(-1);
   const [open, setOpen] = useState(false);
   const listId = useId();
@@ -26,14 +30,17 @@ export const SearchField = forwardRef<HTMLInputElement, Props>(function SearchFi
   useEffect(() => {
     const q = value.trim();
     setActive(-1);
-    if (q.length < 2) return setHits([]);
+    if (q.length < 2) {
+      setHitsFor(null);
+      return setHits([]);
+    }
     let alive = true;
     const t = setTimeout(
       () =>
         api
           .search(q)
-          .then((h) => alive && setHits(h))
-          .catch(() => alive && setHits([])),
+          .then((h) => alive && (setHits(h), setHitsFor(q)))
+          .catch(() => alive && (setHits([]), setHitsFor(q))),
       300,
     );
     return () => {
@@ -42,8 +49,12 @@ export const SearchField = forwardRef<HTMLInputElement, Props>(function SearchFi
     };
   }, [value]);
 
-  const suggestions = useMemo(() => (value.trim().length < 2 ? [] : addSuggestions(hits, listed, value)), [hits, listed, value]);
+  const suggestions = useMemo(
+    () => (value.trim().length < 2 ? [] : addSuggestions(hits, listed, value, { asTyped: !IS_DEMO })),
+    [hits, listed, value],
+  );
   const shown = open && suggestions.length > 0;
+  const note = open ? searchNote(value, hitsFor, hits.length, IS_DEMO) : null;
 
   const add = (symbol: string) => {
     onAdd(symbol);
@@ -57,7 +68,7 @@ export const SearchField = forwardRef<HTMLInputElement, Props>(function SearchFi
       <input
         ref={ref}
         type="search"
-        placeholder="Filter or add (e.g. SAND.ST, Tesla)…"
+        placeholder={compact ? "Filter or add…" : "Filter or add (e.g. SAND.ST, Tesla)…"}
         aria-label="Filter the list, or find a stock to add"
         role="combobox"
         aria-expanded={shown}
@@ -80,6 +91,13 @@ export const SearchField = forwardRef<HTMLInputElement, Props>(function SearchFi
           else if (a.type === "leave") e.currentTarget.blur();
         }}
       />
+      {note && (
+        <div className="hits">
+          <p className="hits-none" role="status">
+            {note}
+          </p>
+        </div>
+      )}
       {shown && (
         <div className="hits">
           <div className="hits-head" id={`${listId}-head`}>

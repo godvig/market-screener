@@ -1,4 +1,5 @@
 import { isCustomId } from "../../shared/scorecardIO";
+import { scorecardName } from "../metricNames";
 import { CORE_SCORECARD_IDS, type Scorecard } from "../../shared/scoring";
 
 interface Props {
@@ -24,14 +25,14 @@ export function LensPicker({ cards, value, onChange, onEdit }: Props) {
           <optgroup label="Core">
             {core.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.name}
+                {scorecardName(c)}
               </option>
             ))}
           </optgroup>
           <optgroup label="More scorecards">
             {presets.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.name}
+                {scorecardName(c)}
               </option>
             ))}
           </optgroup>
@@ -39,7 +40,7 @@ export function LensPicker({ cards, value, onChange, onEdit }: Props) {
             <optgroup label="Yours">
               {custom.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name}
+                  {scorecardName(c)}
                 </option>
               ))}
             </optgroup>

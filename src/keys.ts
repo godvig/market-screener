@@ -8,7 +8,7 @@
 /** Elements where a key belongs to what is being typed. */
 const TYPING = "input, textarea, select, [contenteditable]";
 /** Elements whose own Enter must not also open a row. */
-const CONTROL = "button, a[href], summary, [role=button], [role=menuitem], [role=tab]";
+const CONTROL = "button, a[href], summary, [role=button], [role=link], [role=menuitem], [role=tab], th[tabindex]";
 /** Open things that take the keyboard while they are shown, apart from the legend. */
 const OVERLAYS = ['[role="dialog"]:not(.legend)', '[aria-modal="true"]:not(.legend)', '[role="menu"]', ".modal", ".delete-confirm", ".sc-editor", ".layout.menu-open"].join(", ");
 

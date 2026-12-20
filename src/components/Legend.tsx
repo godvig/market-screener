@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { BANDS } from "../../shared/scoring";
-import { coreCards, coreNames, type Ctx } from "../columns";
+import { coreCards, coreNames, trendLabel, trendName, type Ctx } from "../columns";
 import { TrebleIcon } from "./WatchlistTable";
 
 /**
@@ -32,8 +32,8 @@ export function Legend({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
     <div className="legend" role="dialog" aria-modal="true" aria-label="What the marks mean" tabIndex={-1} ref={ref}>
       <div className="legend-head">
         <strong>What the marks mean</strong>
-        <button className="legend-close" onClick={onClose} aria-label="Close">
-          ×
+        <button className="legend-close" onClick={onClose} aria-label="Close the legend">
+          <span aria-hidden="true">×</span>
         </button>
       </div>
       <dl>
@@ -85,6 +85,24 @@ export function Legend({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
         </dt>
         <dd>
           <strong>No dividend:</strong> the company pays none, so the dividend scorecard is left out instead of counting as red.
+        </dd>
+
+        <dt className="legend-lights">
+          <span className="tl tl-good" />
+          <span className="tl tl-ok" />
+          <span className="tl tl-bad" />
+        </dt>
+        <dd>
+          <strong>Traffic lights</strong> in front of a key figure such as P/E, yield or payout: a green circle when the figure is in the good range, a
+          yellow diamond in between, a red square when it is weak. Each key figure has its own limits. Turn the lights off under Columns.
+        </dd>
+
+        <dt>
+          <span className="legend-word">Δ {trendLabel(ctx.trendDays)}</span>
+        </dt>
+        <dd>
+          <strong>{trendName(ctx.trendDays)}:</strong> how far the list’s scorecard has moved over the period, ▲ up or ▼ down, worked out from the key figures saved
+          each day the list loads. Pick the period under Columns.
         </dd>
 
         <dt>

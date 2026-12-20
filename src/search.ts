@@ -25,7 +25,7 @@ const TICKER = /^[A-Z0-9^][A-Z0-9.\-=^]{0,19}$/;
  * in the list yet, then the typed text as a ticker if the search did not
  * return it. A stock already in the list is never offered.
  */
-export function addSuggestions(hits: SearchResult[], listed: Iterable<string>, text: string): Suggestion[] {
+export function addSuggestions(hits: SearchResult[], listed: Iterable<string>, text: string, opts: { asTyped?: boolean } = {}): Suggestion[] {
   const have = new Set([...listed].map((s) => s.toUpperCase()));
   const out: Suggestion[] = [];
   for (const h of hits) {
@@ -34,6 +34,8 @@ export function addSuggestions(hits: SearchResult[], listed: Iterable<string>, t
     have.add(sym);
     out.push(h);
   }
+  // The demo turns this off: it has no live search to fall back on, only its catalogue.
+  if (opts.asTyped === false) return out;
   const raw = text.trim();
   const typed = raw.toUpperCase();
   // Typed like a ticker: in capitals, or with an exchange suffix or other ticker sign
@@ -41,6 +43,29 @@ export function addSuggestions(hits: SearchResult[], listed: Iterable<string>, t
   const tickerLike = raw === typed || /[.\-^=0-9]/.test(raw);
   if (tickerLike && TICKER.test(typed) && !have.has(typed)) out.push({ symbol: typed, name: "", asTyped: true });
   return out;
+}
+
+/** Said under the field in the demo when its catalogue has nothing for the text. */
+export const DEMO_NO_MATCH = "No match in the demo. Clone the repo for live search.";
+
+/**
+ * The line under the field when the search came back empty, or null. Only the
+ * demo says anything: a live install still offers the text as a ticker.
+ */
+export function searchNote(text: string, hitsFor: string | null, hitCount: number, demo: boolean): string | null {
+  const q = text.trim();
+  if (!demo || q.length < 2 || hitsFor !== q || hitCount > 0) return null;
+  return DEMO_NO_MATCH;
+}
+
+/**
+ * The empty state of a filtered table: a sentence naming the text, or null
+ * when rows are shown or nothing is typed (an empty list has its own message).
+ */
+export function emptyFilterText(text: string, shown: number, total: number): string | null {
+  const q = text.trim();
+  if (!q || shown > 0 || total === 0) return null;
+  return `No stock in this list matches “${q}”.`;
 }
 
 export type FieldAction =
