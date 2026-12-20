@@ -35,6 +35,8 @@ export interface LocalCopy {
 
 export const RELOADED_NOTICE = "Updated on another device, reloaded";
 export const RESTORED_NOTICE = "Restored this device's copy";
+/** After a conflict while saving an import: the other device's lists are shown and the import is gone. */
+export const IMPORT_NOT_SAVED_NOTICE = "Another device saved first; your import was not saved. Import the file again.";
 
 export interface SyncState {
   /** loading: the first load is running · unreachable: it failed, nothing is shown or saved · ready: working on the server's store */
@@ -57,8 +59,10 @@ export class StoreSync {
   /** The store as last loaded or saved; a different `state.store` is waiting to be saved. */
   private confirmed: UserStore | null = null;
   private timer?: ReturnType<typeof setTimeout>;
-  private saving?: Promise<void>;
+  private saving?: Promise<boolean>;
   private loading?: Promise<void>;
+  /** What to say if the save now running meets a conflict, when a caller of flush() asked for more than RELOADED_NOTICE. */
+  private conflictNotice?: string;
   /** Bumped whenever the store changes here; a load that started before a change is stale. */
   private generation = 0;
 
@@ -172,15 +176,26 @@ export class StoreSync {
     if (this.state.status === "ready" && this.state.store !== this.confirmed) void this.flush();
   }
 
-  /** Saves now instead of after the short delay. */
-  async flush(): Promise<void> {
+  /**
+   * Saves now instead of after the short delay. True when the server has the
+   * latest store. False after a conflict (the other device's store is shown,
+   * with `conflictNotice` or RELOADED_NOTICE) or an error (`saveError` says
+   * why; the change is kept here and sent again later). A caller that needs
+   * the server to have the change, like an import, must not carry on when false.
+   */
+  async flush(conflictNotice?: string): Promise<boolean> {
     clearTimeout(this.timer);
     this.timer = undefined;
-    await this.save();
+    if (conflictNotice) this.conflictNotice = conflictNotice;
+    try {
+      return await this.save();
+    } finally {
+      if (conflictNotice && this.conflictNotice === conflictNotice) this.conflictNotice = undefined;
+    }
   }
 
-  /** Sends what is waiting, one request at a time, until the server has the latest. */
-  private save(): Promise<void> {
+  /** Sends what is waiting, one request at a time, until the server has the latest. True if it got there. */
+  private save(): Promise<boolean> {
     this.saving ??= (async () => {
       try {
         while (this.state.status === "ready" && this.state.store && this.state.store !== this.confirmed) {
@@ -190,17 +205,18 @@ export class StoreSync {
             out = await this.remote.saveStore(sent, this.rev);
           } catch (e) {
             this.set({ saveError: message(e) });
-            return;
+            return false;
           }
           if (out.status === "conflict") {
-            this.adopt(out, RELOADED_NOTICE);
-            return;
+            this.adopt(out, this.conflictNotice ?? RELOADED_NOTICE);
+            return false;
           }
           this.generation++;
           this.rev = out.rev;
           this.confirmed = sent;
           if (this.state.saveError) this.set({ saveError: undefined });
         }
+        return this.state.status === "ready" && this.state.store === this.confirmed;
       } finally {
         this.saving = undefined;
       }

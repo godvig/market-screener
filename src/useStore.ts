@@ -97,7 +97,8 @@ export function useStore() {
   }, [sync]);
 
   const update = useCallback((fn: (s: UserStore) => UserStore) => sync.update(fn), [sync]);
-  const flush = useCallback(() => sync.flush(), [sync]);
+  /** Saves now. True when the server has the latest store; see StoreSync.flush for what false means. */
+  const flush = useCallback((conflictNotice?: string) => sync.flush(conflictNotice), [sync]);
 
   const mapList = (id: string, fn: (l: Watchlist) => Watchlist) =>
     update((s) => ({ ...s, lists: s.lists.map((l) => (l.id === id ? fn(l) : l)) }));
