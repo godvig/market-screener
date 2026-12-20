@@ -12,7 +12,7 @@ The app has no login. Anyone who can reach the server can read and replace your 
 
 ## What you need
 
-- The computer that runs Market Screener must be **on and awake**, with Tailscale running. When it sleeps, the phone shows *Can't reach your Market Screener* with a *Retry* button and saves nothing.
+- The computer that runs Market Screener must be **on and awake**, with Tailscale running. When it isn't, the phone can't use the app; see [When the computer can't be reached](#when-the-computer-cant-be-reached).
 - Tailscale on the phone, signed in to the same tailnet.
 - HTTPS certificates enabled for your tailnet (Tailscale's admin console, *DNS*: MagicDNS and HTTPS Certificates).
 
@@ -55,6 +55,16 @@ Avoid `tailscale serve reset`: it removes every mapping on the machine, includin
 1. Open `https://<machine>.<tailnet>.ts.net:<port>` in Chrome (Android) or Safari (iPhone).
 2. Add it to the home screen: Chrome's menu, *Add to home screen* or *Install app*; Safari's share button, *Add to Home Screen*. It opens full screen, like an app.
 
+## When the computer can't be reached
+
+What the phone shows depends on how far it gets:
+
+- **The page can't load** (the computer is asleep or off, the server isn't running, or the phone isn't on Tailscale). If the server isn't running but the computer is on, Tailscale Serve answers *502* with an empty page. If the computer can't be reached at all, there is no answer. Once the app has been opened in that browser, its service worker steps in in both cases and shows a small page, *Can't reach your Market Screener*, with a *Retry* button. *Retry* loads the app again once the computer answers. The first time, before the service worker is installed (or after the browser's site data has been cleared), the phone shows the browser's own error page or a blank one instead.
+- **The page loads but your lists don't** (the server answers but `/api/store` fails, for example when `data/store.json` can't be read). The app shows its own *Can't reach your Market Screener* screen, with the error and a *Retry* button. It shows nothing to edit and saves nothing, so a stale copy can't be saved on top of your lists.
+- **The app is already open when the computer goes away** (it falls asleep, the phone loses Tailscale). The lists and figures on screen stay as they were last loaded; the time under the table says when that was. A change you make shows *Could not save to your Market Screener* and is kept on screen. It is sent when you come back to the app and the computer answers, unless another device has saved since (then you get that device's lists, see below).
+
+The service worker stores one file, that small offline page. It never stores the app's own files, prices, scores, lists or anything from `/api`, so what the app shows always comes from the computer, or it says it can't reach it.
+
 ## Phone and computer share one store
 
 There is one copy of your lists: `data/store.json` on the computer. Phone and computer both read and save that file; neither keeps a separate set.
@@ -64,5 +74,3 @@ Every save says which version of the lists it was based on (a revision number, `
 When you come back to the app (switch to it, unlock the phone), it fetches the lists again if nothing is waiting to be saved, so you usually see the other device's changes before you edit.
 
 Before every save the server keeps a copy of the previous file in `data/backups/` (at most one per ten minutes, the newest 20).
-
-The app keeps no offline copy of prices or scores: what you see always comes from the computer, or the app says it can't reach it.

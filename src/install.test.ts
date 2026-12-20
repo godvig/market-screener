@@ -44,11 +44,122 @@ describe("index.html", () => {
   });
 });
 
+/**
+ * Runs public/sw.js against a fake service-worker global: a Map for the cache
+ * storage and a fetch that answers as the test says. Returns the handlers it registered.
+ */
+function loadServiceWorker() {
+  const handlers: Record<string, (e: unknown) => void> = {};
+  const storage = new Map<string, Map<string, Response>>([["market-screener-offline-v0", new Map()], ["something-else", new Map()]]);
+  const open = async (name: string) => {
+    if (!storage.has(name)) storage.set(name, new Map());
+    const c = storage.get(name)!;
+    return {
+      add: async (req: Request) => void c.set(new URL(req.url, "https://x").pathname, new Response(`<h1>offline</h1>`)),
+      match: async (url: string) => c.get(url)?.clone(),
+    };
+  };
+  const caches = { open, keys: async () => [...storage.keys()], delete: async (k: string) => storage.delete(k) };
+  const fetched: string[] = [];
+  let answer: (url: string) => Promise<Response> = async () => new Response("app");
+  const self = { addEventListener: (type: string, fn: (e: unknown) => void) => (handlers[type] = fn), skipWaiting: async () => {}, clients: { claim: async () => {} } };
+  new Function("self", "caches", "fetch", "Request", readFileSync(pub("sw.js"), "utf8"))(
+    self,
+    caches,
+    (req: Request) => (fetched.push(req.url), answer(req.url)),
+    class extends Request {
+      constructor(url: string, init?: RequestInit) {
+        super(new URL(url, "https://x"), init);
+      }
+    },
+  );
+  const lifecycle = async (type: string) => {
+    let done: Promise<unknown> = Promise.resolve();
+    handlers[type]({ waitUntil: (p: Promise<unknown>) => (done = p) });
+    await done;
+  };
+  /** A request as the page makes it; undefined when the worker leaves it to the network. */
+  const request = async (url: string, mode: RequestMode) => {
+    let res: Promise<Response> | undefined;
+    handlers.fetch({ request: { url, mode }, respondWith: (r: Promise<Response>) => (res = r) });
+    return res && (await res);
+  };
+  return { handlers, storage, fetched, lifecycle, request, answerWith: (fn: typeof answer) => (answer = fn) };
+}
+
 describe("the service worker", () => {
-  const sw = readFileSync(pub("sw.js"), "utf8");
-  it("passes every request through and caches nothing", () => {
-    expect(sw).toContain("event.respondWith(fetch(event.request))");
-    expect(sw).not.toMatch(/caches\.|cache\.put|CacheStorage/);
+  it("caches only the offline page, in a versioned cache, and drops every other cache", async () => {
+    const sw = loadServiceWorker();
+    await sw.lifecycle("install");
+    await sw.lifecycle("activate");
+    expect([...sw.storage.keys()]).toEqual(["market-screener-offline-v1"]);
+    expect([...sw.storage.get("market-screener-offline-v1")!.keys()]).toEqual(["/offline.html"]);
+  });
+
+  it("never stores a response: no app files, nothing under /api", () => {
+    const src = readFileSync(pub("sw.js"), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ""); // code only
+    expect(src).not.toMatch(/\.put\(|addAll|\/api|\/assets|\.js["']/);
+    expect(src.match(/cache\.add\(/g)).toHaveLength(1);
+  });
+
+  it("leaves everything but page loads to the network, untouched", async () => {
+    const sw = loadServiceWorker();
+    await sw.lifecycle("install");
+    sw.answerWith(async () => new Response("", { status: 502 }));
+    for (const url of ["/api/health", "/api/store", "/assets/index.js", "/manifest.webmanifest"]) {
+      expect(await sw.request(url, "cors")).toBeUndefined();
+    }
+    expect(sw.fetched).toEqual([]);
+  });
+
+  it("loads pages from the network when it answers", async () => {
+    const sw = loadServiceWorker();
+    await sw.lifecycle("install");
+    const res = await sw.request("/?list=a", "navigate");
+    expect(await res!.text()).toBe("app");
+    for (const status of [404, 500]) {
+      sw.answerWith(async () => new Response("server's own answer", { status }));
+      expect((await sw.request("/", "navigate"))!.status).toBe(status);
+    }
+  });
+
+  it("shows the offline page when a page load fails or the proxy says the server is down", async () => {
+    const sw = loadServiceWorker();
+    await sw.lifecycle("install");
+    sw.answerWith(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    expect(await (await sw.request("/", "navigate"))!.text()).toBe("<h1>offline</h1>");
+    for (const status of [502, 503, 504]) {
+      sw.answerWith(async () => new Response("", { status }));
+      expect(await (await sw.request("/", "navigate"))!.text()).toBe("<h1>offline</h1>");
+    }
+  });
+});
+
+describe("the offline page", () => {
+  const html = readFileSync(pub("offline.html"), "utf8");
+  const css = readFileSync("src/styles.css", "utf8");
+  const token = (name: string, block: string) => new RegExp(`--${name}:\\s*(#[0-9a-f]{3,6})`).exec(block)![1];
+
+  it("says what is wrong and offers Retry", () => {
+    expect(html).toContain("<h1>Can't reach your Market Screener</h1>");
+    expect(html).toMatch(/asleep or off.*Tailscale/);
+    expect(html).toContain('onclick="location.reload()">Retry</button>');
+  });
+
+  it("needs no other file", () => {
+    expect(html).not.toMatch(/<link\b|\bsrc=|url\(|@import|https?:\/\//);
+  });
+
+  it("uses the app's light and dark colours", () => {
+    const light = css.slice(0, css.indexOf(":root[data-theme=\"dark\"]"));
+    const dark = css.slice(css.indexOf(":root[data-theme=\"dark\"]"));
+    const pageDark = html.slice(html.indexOf(':root[data-theme="dark"]'));
+    for (const name of ["bg", "text", "accent", "accent-ink"]) {
+      expect(token(name, html)).toBe(token(name, light));
+      expect(token(name, pageDark)).toBe(token(name, dark));
+    }
   });
 });
 

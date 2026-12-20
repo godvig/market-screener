@@ -33,7 +33,7 @@ Keep Market Screener running on your computer and reach it from your phone over 
 2. Serve it on your tailnet, on an HTTPS port of its own: `tailscale serve --bg --https=<port> 127.0.0.1:8787`. Never use Funnel: the app has no login.
 3. Open `https://<machine>.<tailnet>.ts.net:<port>` on the phone and add it to the home screen.
 
-Phone and computer share one store. If one saves on top of a change it hasn't seen, it gets the other's version and the note *Updated on another device, reloaded*. The computer must be on. Everything, including how to switch it off: **[docs/phone.md](docs/phone.md)**.
+Phone and computer share one store. If one saves on top of a change it hasn't seen, it gets the other's version and the note *Updated on another device, reloaded*. The computer must be on: when the app can't reach it, the phone shows *Can't reach your Market Screener* with a *Retry* button. Before the app has been opened once in that browser it may show the browser's own error page instead. Everything, including what the phone shows in each case and how to switch it off: **[docs/phone.md](docs/phone.md)**.
 
 ### Development
 
