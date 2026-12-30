@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { setMetricLang, useMetricLang } from "./metricNames";
 import { hasNoPrice, type Ctx } from "./columns";
+import type { Backup } from "../shared/backup";
 import type { KnownStock } from "../shared/importMatch";
 import type { Cell } from "../shared/importParse";
 import { DEFAULT_IMPORT_MAX_AGE_DAYS } from "../shared/importMerge";
@@ -13,6 +14,7 @@ import { shortcutBlocked } from "./keys";
 import { neighbours, shownRows, useListView } from "./listView";
 import { ColumnPicker } from "./components/ColumnPicker";
 import { DetailPanel } from "./components/DetailPanel";
+import { RestoreDialog } from "./components/RestoreDialog";
 import { FixTicker } from "./components/FixTicker";
 import { ImportDialog } from "./components/ImportDialog";
 import { Legend } from "./components/Legend";
@@ -43,6 +45,8 @@ export function App() {
   const [progress, setProgress] = useState<string>();
   const [fixing, setFixing] = useState<string>();
   const [importing, setImporting] = useState<{ fileName: string; table: Cell[][] }>();
+  /** A backup file waiting for a yes before it replaces everything. */
+  const [restoring, setRestoring] = useState<{ fileName: string; backup: Backup }>();
   const [menuOpen, setMenuOpen] = useState(false);
   const metricLang = useMetricLang();
   const [legendOpen, setLegendOpen] = useState(false);
@@ -384,7 +388,7 @@ export function App() {
               list={list}
               group={group}
               canDelete={store.lists.length > 1}
-              allLists={store.lists}
+              store={store}
               onRename={(name) => s.renameList(list.id, name)}
               onDuplicate={() => {
                 const id = s.duplicateList(list.id);
@@ -404,7 +408,25 @@ export function App() {
                 if (id) go(id);
               }}
               onImportTable={(fileName, table) => setImporting({ fileName, table })}
+              onRestoreBackup={(fileName, backup) => setRestoring({ fileName, backup })}
             />
+            {restoring && (
+              <RestoreDialog
+                {...restoring}
+                current={store}
+                onClose={() => setRestoring(undefined)}
+                onRestore={async () => {
+                  const restored = restoring.backup.store;
+                  const out = await s.restoreBackup(restored);
+                  if (out.status === "failed") return out.error;
+                  setRestoring(undefined);
+                  if (out.status === "conflict") return; // the notice says so
+                  if (!restored.lists.some((l) => l.id === list.id)) go(restored.lists[0].id);
+                  // The same stocks can have other imported figures now.
+                  latestRefresh.current();
+                }}
+              />
+            )}
             {importing && (
               <ImportDialog
                 fileName={importing.fileName}
