@@ -18,7 +18,7 @@ const freePort = () =>
 
 function start(port: number, dataDir: string) {
   const child = spawn(process.execPath, [path.resolve("node_modules/tsx/dist/cli.mjs"), "server/index.ts"], {
-    env: { ...process.env, PORT: String(port), HOST: "", PROVIDER: "mock", DATA_DIR: dataDir },
+    env: { ...process.env, PORT: String(port), HOST: "", PROVIDER: "mock", DATA_DIR: dataDir, CACHE_DIR: path.join(dataDir, "cache") },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";
@@ -95,6 +95,23 @@ describe("the server", () => {
     const again = await fetch(url("/api/store"));
     expect(again.headers.get("ETag")).toBe('"1"');
     expect((await again.json()).lists[0].name).toBe("A");
+  });
+
+  it("keeps a company it has no quote for when there are imported key figures", async () => {
+    const at = new Date().toISOString().slice(0, 10);
+    const rev = (await fetch(url("/api/store"))).headers.get("ETag")!;
+    // The mock provider has no quote for tickers ending in .XX.
+    const imported = { "GONE.XX": { pe: { v: 11.5, src: "import: made-up.csv", at } } };
+    expect((await put({ ...lists("A"), imported }, rev)).status).toBe(200);
+
+    const [gone, bad, fine] = await (await fetch(url("/api/watchlist?symbols=GONE.XX,BAD.XX,AAPL"))).json();
+    expect(gone.error).toBeUndefined();
+    expect(gone.quote).toMatchObject({ symbol: "GONE.XX", price: null });
+    expect(gone.fundamentals.pe).toBe(11.5);
+    expect(gone.sources.pe).toContain("import: made-up.csv");
+    expect(bad.error).toContain("No quote for BAD.XX");
+    expect(bad.fundamentals).toEqual({});
+    expect(fine.quote.price).toBeGreaterThan(0);
   });
 
   it("fails on a busy port instead of moving to another", async () => {

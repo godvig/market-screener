@@ -2,6 +2,14 @@
 
 Notable changes, newest first.
 
+## 2026-12-30 – Numbers you can trust
+
+- **Quotes stay fresh.** While the app is in view the quotes are fetched again when they are 15 minutes old. They are also fetched when you come back to the app or the network returns, unless they are less than a minute old (the server would only answer from its cache). When the last update was not today, the footer shows its date: *Updated 29 Dec, 21:56:52*.
+- **The score change column waits for its full period.** *Δ 3M* used to show the change since the oldest saved day even when that was ten days ago. It now shows a dash until the history reaches back the whole period, and hovering the dash says since which date there is history. Hovering a change names the day it is counted from. The stock page still shows shorter trends, with their start date.
+- **Deleting a category** no longer clears *Rank by* on its lists.
+- **Imported key figures without a price** no longer turn into an error row. The company is shown with its imported figures and scores, marked *no price*; click the mark if the ticker is wrong. No score history is saved for days without a price.
+- **Replacing a ticker** (*Find ticker*) brings the imported key figures along, as it already did with notes. Figures the new ticker already has are kept.
+
 ## 2026-12-30 – Finding your way on a phone
 
 - **The title and the search field have room.** On the stock page, in the scorecard editor and in an empty list the phone's search field gets a row of its own, and the title is no longer cut to "M…". Below 480 px the data provider is named in the footer instead of in a badge next to the title.

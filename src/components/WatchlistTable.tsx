@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-table";
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import type { WatchlistRow } from "../../shared/types";
-import { columnCoverage, coreCards, coreNames, isTreble, metaOf, moveColumn, shortDate, treblePeriodsOf, type Ctx } from "../columns";
+import { columnCoverage, coreCards, coreNames, hasNoPrice, isTreble, metaOf, moveColumn, shortDate, treblePeriodsOf, type Ctx } from "../columns";
 import { HorseIcon } from "./HorseIcon";
 import { shortcutBlocked } from "../keys";
 import { nameOf, tableColumns, type ListView } from "../listView";
@@ -183,6 +183,7 @@ export function WatchlistTable({ rows, shown, view, onView, ctx, filter, onClear
                 ) : (
                   <>
                     <HorseIcon type={meta?.investmentType} size={14} />
+                    {hasNoPrice(r) && <NoPrice symbol={r.quote.symbol} onFix={onFix} />}
                     {meta?.name ?? r.quote.name}
                   </>
                 )}
@@ -212,6 +213,7 @@ export function WatchlistTable({ rows, shown, view, onView, ctx, filter, onClear
             <span className="name" title={[metaOf(c.row.original, ctx)?.investmentType, c.row.original.quote.name].filter(Boolean).join(" · ")}>
               <HorseIcon type={metaOf(c.row.original, ctx)?.investmentType} size={16} />
               {c.getValue()}
+              {hasNoPrice(c.row.original) && <NoPrice symbol={c.row.original.quote.symbol} onFix={onFix} />}
             </span>
           ),
       }),
@@ -430,6 +432,23 @@ export function EmptyFilter({ text, onClear }: { text: string | null; onClear?: 
         </button>
       )}
     </div>
+  );
+}
+
+/** Marks a company shown on its imported key figures alone. It may just have the wrong ticker, so it leads to the ticker search. */
+function NoPrice({ symbol, onFix }: { symbol: string; onFix: (symbol: string) => void }) {
+  return (
+    <button
+      className="link no-price"
+      aria-label={`${symbol} has no price. Find another ticker`}
+      title="The data provider has no price for this ticker. Key figures and scores come from your imported file. Click if the ticker is wrong."
+      onClick={(e) => {
+        e.stopPropagation();
+        onFix(symbol);
+      }}
+    >
+      no price
+    </button>
   );
 }
 

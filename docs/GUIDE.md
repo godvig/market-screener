@@ -9,7 +9,7 @@ The details behind the [README](../README.md): every feature, the scorecards, im
 - **Build your own scorecards.** Duplicate a preset or start fresh, then change criteria, thresholds, points and weights in the browser. A live ranking of the open list shows which stocks move up or down as you edit. Export a scorecard as a JSON file to share it, import someone else's. See [Your own scorecards](#your-own-scorecards)
 - **Why this score.** The stock page explains the score against the rest of the list: which criteria lift it above a typical stock in the list and which pull it down, in score points, with the list's median next to each value. "#2 of 6, +9 vs the list average" at a glance
 - **Score history.** The figures behind the scores are saved every time a list loads (daily for five weeks, then weekly), so any scorecard, even one you built today, can be scored back in time. The stock page shows the trend for 1M / 3M / 1Y and which figures moved it ("ROIC 22 % → 19 %, −3.9")
-- **Rank a list by a scorecard.** Each list can have its own "lens", e.g. *Utdelning* for a dividend list and *Tillväxt* for a growth list. The table sorts by it and leads with its score and a **score change** column (Δ 1M / 3M / 6M / 1Y, set under *Columns*); hover a change to see which figures moved it
+- **Rank a list by a scorecard.** Each list can have its own "lens", e.g. *Utdelning* for a dividend list and *Tillväxt* for a growth list. The table sorts by it and leads with its score and a **score change** column (Δ 1M / 3M / 6M / 1Y, set under *Columns*); hover a change to see which figures moved it. The column shows a dash until the saved history covers the whole period; hover it to see since when there is history
 - **Light and dark theme.** Follows your system, or pick one with the button in the top right
 - **Traffic lights.** Green / yellow / red dots on each key figure, using the spreadsheet's icon-set thresholds (toggle in the column picker)
 - **Bring your own data.** Import key figures from a CSV or Excel file, such as an export from Börsdata's screener, to fill the scorecards with 5- and 10-year growth and the rest without an API key. Columns are recognised by name (Swedish and English), you check the converted values in a preview, rows are matched to your stocks by ticker or name, and the mapping is remembered so the next export imports in one click. Imported figures stay on your machine. See [Importing key figures](#importing-key-figures-csv--excel)
@@ -23,6 +23,7 @@ The details behind the [README](../README.md): every feature, the scorecards, im
 - **Stock view.** Its own page with a breadcrumb (`List › Ticker`): click the list name, press Esc or use the browser's back button to return; ← / → steps through the list in the order the table shows it, with its sorting and filters. Candlestick chart (6 mo – 5 y) with SMA50/SMA200 and every key figure available
 - **One search field.** Typing filters the list; stocks that match but are not in it are offered under *Add to this list* (click, or ↓ and Enter; Enter alone adds nothing). `/` jumps to it, ↑/↓ and Enter work the table, `?` opens the legend. The watchlist is saved in the browser
 - **Pluggable data providers.** Choose Yahoo Finance, Finnhub, Financial Modeling Prep or offline mock data with one env variable
+- **Fresh quotes.** Fetched again every 15 minutes while the app is in view, and when you come back to it. The footer shows when, with the date if it was not today
 - **Quota-friendly.** A server-side cache (memory and disk) keeps you inside free-tier limits, and API keys never reach the browser
 - **Analysis runs locally.** Every metric is computed from daily closes in `shared/analysis.ts`, which has unit tests
 
@@ -158,7 +159,7 @@ Metrics, Swedish names, descriptions and traffic-light thresholds live in [`shar
 }
 ```
 
-Categories are matched by name, and existing notes are never overwritten. Tickers that don't load show **Find ticker**, which searches by company name and swaps the ticker in every list.
+Categories are matched by name, and existing notes are never overwritten. Tickers that don't load show **Find ticker**, which searches by company name and swaps the ticker in every list. A company with imported key figures but no price keeps its row and scores and is marked **no price**; the mark opens the same search.
 
 ## Importing key figures (CSV / Excel)
 

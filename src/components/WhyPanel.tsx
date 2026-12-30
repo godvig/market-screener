@@ -7,7 +7,7 @@ import { scoreBand, type Scorecard } from "../../shared/scoring";
 import type { WatchlistRow } from "../../shared/types";
 import { explainChange, scoreHistory, snapshotBefore, type Snapshot } from "../../shared/scoreHistory";
 import { api } from "../api";
-import { formatMetric, metaOf, sourceOf, type Ctx } from "../columns";
+import { formatMetric, hasNoPrice, longDate, metaOf, sourceOf, type Ctx } from "../columns";
 
 interface Props {
   row: WatchlistRow;
@@ -147,8 +147,6 @@ export const SCORE_PERIODS: RangeOption<number>[] = [
   { label: "All", value: 100_000 },
 ];
 
-const fmtDay = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-
 /** The score over time, recomputed from stored key figures, and what moved it. */
 function ScoreTrend({ row, card, ctx }: { row: WatchlistRow; card: Scorecard; ctx: Ctx }) {
   const symbol = row.quote.symbol;
@@ -180,8 +178,9 @@ function ScoreTrend({ row, card, ctx }: { row: WatchlistRow; card: Scorecard; ct
   if (snaps.length < 2)
     return (
       <p className="trend-empty muted small">
-        Score history starts today: the figures behind the scores are saved every time the list loads, so a trend shows up here after a
-        few days.
+        {hasNoPrice(row)
+          ? "No score history: the figures behind the scores are only saved on days with a price."
+          : "Score history starts today: the figures behind the scores are saved every time the list loads, so a trend shows up here after a few days."}
       </p>
     );
 
@@ -195,7 +194,7 @@ function ScoreTrend({ row, card, ctx }: { row: WatchlistRow; card: Scorecard; ct
           <strong>Over time</strong>{" "}
           {change && (
             <span className="muted">
-              since {fmtDay(change.from.d)}: {change.from.pct ?? "–"} → {change.to.pct ?? "–"}{" "}
+              since {longDate(change.from.d)}: {change.from.pct ?? "–"} → {change.to.pct ?? "–"}{" "}
               {delta != null && <span className={delta > 0 ? "pos" : delta < 0 ? "neg" : ""}>({delta > 0 ? "+" : delta < 0 ? "−" : "±"}{Math.abs(Math.round(delta))})</span>}
             </span>
           )}
@@ -220,6 +219,9 @@ function ScoreTrend({ row, card, ctx }: { row: WatchlistRow; card: Scorecard; ct
             </li>
           ))}
         </ul>
+      )}
+      {hasNoPrice(row) && (
+        <p className="muted small trend-note">Ends on {longDate(snaps[snaps.length - 1].d)}: the figures are only saved on days with a price.</p>
       )}
       {(meta?.assessments && Object.keys(meta.assessments).length > 0) && (
         <p className="muted small trend-note">Your own assessments aren't dated, so today's are used for every point.</p>

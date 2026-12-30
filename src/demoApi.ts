@@ -2,7 +2,7 @@
 // the mock provider, so the app can be hosted as static files (GitHub Pages).
 // Lists are saved in the visitor's own browser (localStorage) by useStore.
 import { computeMetrics, emptyMetrics } from "../shared/analysis";
-import { mergeImported } from "../shared/importMerge";
+import { blankQuote, hasImported, mergeImported } from "../shared/importMerge";
 import {
   FUNDAMENTAL_KEYS,
   type Candle,
@@ -77,16 +77,18 @@ function savedStore(): UserStore | null {
 
 async function row(symbol: string, store: UserStore | null): Promise<WatchlistRow> {
   try {
-    const [q] = await mockProvider.getQuotes([symbol]);
-    if (!q) throw new Error(`${symbol} not found`);
+    const imported = store?.imported?.[symbol];
+    const [found] = await mockProvider.getQuotes([symbol]);
+    if (!found && !hasImported(imported)) throw new Error(`${symbol} not found`);
+    const q = found ?? blankQuote(symbol);
     const quote: Quote = {
       ...q,
       name: q.name.replace(" (demo)", ""),
-      currency: currencyOf(symbol, q.currency),
+      currency: found ? currencyOf(symbol, q.currency) : "",
       source: "demo",
     } as Quote;
     const [history, main] = await Promise.all([
-      mockProvider.getHistory!(symbol, "5y"),
+      mockProvider.getHistory!(symbol, "5y").catch(() => []),
       mockProvider.getFundamentals!(symbol),
     ]);
     const fromQuote: Fundamentals = {};
@@ -97,7 +99,7 @@ async function row(symbol: string, store: UserStore | null): Promise<WatchlistRo
     // Same order as the server: made-up figures first, then anything imported from a file.
     const api = { ...defined(fromQuote), ...defined(main) };
     const sources = Object.fromEntries(Object.keys(api).map((k) => [k, "demo"])) as Partial<Record<FundamentalKey, string>>;
-    const merged = mergeImported(api, sources, store?.imported?.[symbol], store?.settings?.importMaxAgeDays);
+    const merged = mergeImported(api, sources, imported, store?.settings?.importMaxAgeDays);
     return {
       quote,
       metrics: history.length ? computeMetrics(history, RISK_FREE) : emptyMetrics,
@@ -106,8 +108,7 @@ async function row(symbol: string, store: UserStore | null): Promise<WatchlistRo
       sources: merged.sources,
     };
   } catch (err) {
-    const blank: Quote = { symbol, name: symbol, currency: "", price: NaN, change: NaN, changePct: NaN };
-    return { quote: blank, metrics: emptyMetrics, fx: null, fundamentals: {}, error: (err as Error).message };
+    return { quote: blankQuote(symbol), metrics: emptyMetrics, fx: null, fundamentals: {}, error: (err as Error).message };
   }
 }
 
@@ -123,7 +124,7 @@ function rng(seed: string) {
 }
 
 /**
- * A made-up year of weekly snapshots ending in today's figures: every value
+ * A little over a made-up year of weekly snapshots, so that every period of the score change column is covered, ending in today's figures: every value
  * drifts on its own random walk backwards in time, so scores move a little.
  */
 function demoSnapshots(r: WatchlistRow): Snapshot[] {
@@ -146,7 +147,7 @@ function demoSnapshots(r: WatchlistRow): Snapshot[] {
   const wm = walk(now.m as Record<string, number>);
   const out: Snapshot[] = [];
   const day = Date.parse(now.d + "T00:00:00Z");
-  for (let i = 0; i <= 52; i++) out.push({ d: today(new Date(day - i * 7 * 86_400_000)), f: wf(i), m: wm(i) });
+  for (let i = 0; i <= 53; i++) out.push({ d: today(new Date(day - i * 7 * 86_400_000)), f: wf(i), m: wm(i) });
   return out.reverse();
 }
 

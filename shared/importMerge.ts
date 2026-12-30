@@ -1,6 +1,6 @@
 // How imported key figures combine with the providers' figures. Used by the
 // server's fundamentals() and by the static demo, so both behave the same.
-import type { Fundamentals, FundamentalKey, ImportedFigures, ImportedValue } from "./types";
+import type { Fundamentals, FundamentalKey, ImportedFigures, ImportedValue, Quote } from "./types";
 
 export const DEFAULT_IMPORT_MAX_AGE_DAYS = 120;
 
@@ -40,6 +40,16 @@ export function mergeImported(
   }
   return { fundamentals, sources };
 }
+
+/**
+ * What stands in for the quote of a company no provider has a quote for. With
+ * imported key figures it still gets a row, and is scored on those; without
+ * them the row is an error.
+ */
+export const blankQuote = (symbol: string): Quote => ({ symbol, name: symbol, currency: "", price: NaN, change: NaN, changePct: NaN });
+
+/** True when a file import has at least one key figure for the company. */
+export const hasImported = (imported: ImportedFigures | undefined): boolean => Object.values(imported ?? {}).some((v) => Number.isFinite(v?.v));
 
 /** True when a value's source is a file import. */
 export const isImportSource = (src: string | undefined) => !!src?.startsWith("import:");
