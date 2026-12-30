@@ -9,6 +9,10 @@ interface Props {
   api: StoreApi;
   activeListId?: string;
   onOpenList: (id: string) => void;
+  /** Shows a list just created; its name is still being typed here. */
+  onNewList: (id: string) => void;
+  /** The new list's name is confirmed with Enter. */
+  onListNamed: () => void;
   scorecardsOpen?: boolean;
   onOpenScorecards: () => void;
   /** Every scorecard: the core ones are listed first, the rest under "More scorecards". */
@@ -30,15 +34,15 @@ const UNCATEGORISED = "__none__";
  * list (to place it before) or onto a category (to put it last in it);
  * drag a category header to reorder categories. Double-click to rename.
  */
-export function Sidebar({ store, api, activeListId, onOpenList, scorecardsOpen, onOpenScorecards, scorecards, activeScorecard, onOpenScorecard }: Props) {
+export function Sidebar({ store, api, activeListId, onOpenList, onNewList, onListNamed, scorecardsOpen, onOpenScorecards, scorecards, activeScorecard, onOpenScorecard }: Props) {
   const [drag, setDrag] = useState<Drag>(null);
   const [over, setOver] = useState<DropTarget>(null);
-  const [editing, setEditing] = useState<{ kind: "list" | "group"; id: string } | null>(null);
+  const [editing, setEditing] = useState<{ kind: "list" | "group"; id: string; isNew?: boolean } | null>(null);
   const [draft, setDraft] = useState("");
   const [confirmGroup, setConfirmGroup] = useState<string>();
 
-  const startEdit = (kind: "list" | "group", id: string, name: string) => {
-    setEditing({ kind, id });
+  const startEdit = (kind: "list" | "group", id: string, name: string, isNew = false) => {
+    setEditing({ kind, id, isNew });
     setDraft(name);
   };
   const finishEdit = () => {
@@ -47,6 +51,29 @@ export function Sidebar({ store, api, activeListId, onOpenList, scorecardsOpen, 
     else api.renameGroup(editing.id, draft);
     setEditing(null);
   };
+
+  const nameField = (
+    <input
+      className="side-edit"
+      autoFocus
+      // A new list or category has a made-up name: typing replaces it.
+      onFocus={(e) => editing?.isNew && e.currentTarget.select()}
+      value={draft}
+      maxLength={60}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={finishEdit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          finishEdit();
+          if (editing?.kind === "list" && editing.isNew) onListNamed();
+        }
+        if (e.key === "Escape") {
+          e.stopPropagation(); // leaves the field, not the phone's menu around it
+          setEditing(null);
+        }
+      }}
+    />
+  );
 
   const listsIn = (groupId?: string) => store.lists.filter((l) => l.groupId === groupId);
 
@@ -95,18 +122,7 @@ export function Sidebar({ store, api, activeListId, onOpenList, scorecardsOpen, 
   const renderList = (l: Watchlist) =>
     editing?.kind === "list" && editing.id === l.id ? (
       <li key={l.id}>
-        <input
-          className="side-edit"
-          autoFocus
-          value={draft}
-          maxLength={60}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={finishEdit}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") finishEdit();
-            if (e.key === "Escape") setEditing(null);
-          }}
-        />
+        {nameField}
       </li>
     ) : (
       <li
@@ -180,18 +196,7 @@ export function Sidebar({ store, api, activeListId, onOpenList, scorecardsOpen, 
             <span className="caret-space" />
           )}
           {g && editing?.kind === "group" && editing.id === g.id ? (
-            <input
-              className="side-edit"
-              autoFocus
-              value={draft}
-              maxLength={60}
-              onChange={(e) => setDraft(e.target.value)}
-              onBlur={finishEdit}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") finishEdit();
-                if (e.key === "Escape") setEditing(null);
-              }}
-            />
+            nameField
           ) : (
             <span className="group-name" onDoubleClick={() => g && startEdit("group", g.id, g.name)} title={g ? "Double-click to rename · drag to reorder" : undefined}>
               {g ? g.name : "Uncategorised"}
@@ -283,8 +288,8 @@ export function Sidebar({ store, api, activeListId, onOpenList, scorecardsOpen, 
         <button
           onClick={() => {
             const id = api.createList(`List ${store.lists.length + 1}`);
-            onOpenList(id);
-            startEdit("list", id, `List ${store.lists.length + 1}`);
+            onNewList(id);
+            startEdit("list", id, `List ${store.lists.length + 1}`, true);
           }}
         >
           + New list
@@ -292,7 +297,7 @@ export function Sidebar({ store, api, activeListId, onOpenList, scorecardsOpen, 
         <button
           onClick={() => {
             const id = api.createGroup("New category");
-            startEdit("group", id, "New category");
+            startEdit("group", id, "New category", true);
           }}
         >
           + New category
