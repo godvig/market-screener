@@ -69,6 +69,33 @@ export const localCopy: LocalCopy = {
 /** What a server with nothing saved yet shows; saved with the first change. */
 const starterStore = (): UserStore => ({ version: 2, groups: [], lists: [{ id: newId(), name: "My watchlist", symbols: DEFAULT_WATCHLIST }] });
 
+/** Without the category; its lists become uncategorised and keep everything else (stocks, "Rank by"). */
+export const withoutGroup = (s: UserStore, id: string): UserStore => ({
+  ...s,
+  groups: s.groups.filter((g) => g.id !== id),
+  lists: s.lists.map((l) => {
+    if (l.groupId !== id) return l;
+    const rest = { ...l };
+    delete rest.groupId;
+    return rest;
+  }),
+});
+
+/** With a ticker swapped in every list. Its info and imported key figures come along; what the new ticker already has wins. */
+export function withSymbolReplaced(s: UserStore, from: string, to: string): UserStore {
+  const lists = s.lists.map((l) => (l.symbols.includes(from) ? { ...l, symbols: [...new Set(l.symbols.map((x) => (x === from ? to : x)))] } : l));
+  const move = <T extends object>(all: Record<string, T> | undefined) => {
+    if (!all?.[from]) return all;
+    const next = { ...all, [to]: { ...all[from], ...all[to] } };
+    delete next[from];
+    return next;
+  };
+  const next: UserStore = { ...s, lists, stocks: move(s.stocks) ?? {} };
+  const imported = move(s.imported);
+  if (imported) next.imported = imported;
+  return next;
+}
+
 /**
  * Categories, watchlists (in sidebar order) and column choices, saved on the
  * server (data/store.json). See storeSync.ts for how a phone and a computer
@@ -184,12 +211,7 @@ export function useStore() {
     renameGroup: (id: string, name: string) => name.trim() && mapGroup(id, (g) => ({ ...g, name: name.trim().slice(0, 60) })),
     toggleGroup: (id: string) => mapGroup(id, (g) => ({ ...g, collapsed: !g.collapsed })),
     /** Deletes a category; its lists become uncategorised (nothing is lost). */
-    deleteGroup: (id: string) =>
-      update((s) => ({
-        ...s,
-        groups: s.groups.filter((g) => g.id !== id),
-        lists: s.lists.map((l) => (l.groupId === id ? { id: l.id, name: l.name, symbols: l.symbols } : l)),
-      })),
+    deleteGroup: (id: string) => update((s) => withoutGroup(s, id)),
     moveGroup(id: string, beforeId?: string) {
       if (id === beforeId) return;
       update((s) => {
@@ -231,24 +253,12 @@ export function useStore() {
         return { ...s, stocks: { ...(s.stocks ?? {}), [sym]: cur } };
       });
     },
-    /** Swaps a ticker everywhere (all lists) and moves its info along. */
+    /** Swaps a ticker everywhere (all lists) and moves its info and imported key figures along. */
     replaceSymbol(oldSym: string, newSym: string) {
       const from = oldSym.toUpperCase();
       const to = newSym.trim().toUpperCase();
       if (!to || from === to) return;
-      update((s) => {
-        const lists = s.lists.map((l) =>
-          l.symbols.includes(from)
-            ? { ...l, symbols: [...new Set(l.symbols.map((x) => (x === from ? to : x)))] }
-            : l,
-        );
-        const stocks = { ...(s.stocks ?? {}) };
-        if (stocks[from]) {
-          stocks[to] = { ...stocks[from], ...(stocks[to] ?? {}) };
-          delete stocks[from];
-        }
-        return { ...s, lists, stocks };
-      });
+      update((s) => withSymbolReplaced(s, from, to));
     },
     /** Adds lists (creating categories by name) and fills in stock info without overwriting your own. */
     importBundle(b: ImportBundle): string | undefined {

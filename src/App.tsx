@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { setMetricLang, useMetricLang } from "./metricNames";
-import type { Ctx } from "./columns";
+import { hasNoPrice, type Ctx } from "./columns";
 import type { KnownStock } from "../shared/importMatch";
 import type { Cell } from "../shared/importParse";
 import { DEFAULT_IMPORT_MAX_AGE_DAYS } from "../shared/importMerge";
@@ -8,6 +8,7 @@ import { allScorecards } from "../shared/scorecardIO";
 import type { Snapshot } from "../shared/scoreHistory";
 import type { WatchlistRow } from "../shared/types";
 import { api, IS_DEMO } from "./api";
+import { updatedLabel, useFreshQuotes, type LoadClock } from "./freshness";
 import { shortcutBlocked } from "./keys";
 import { neighbours, shownRows, useListView } from "./listView";
 import { ColumnPicker } from "./components/ColumnPicker";
@@ -93,6 +94,7 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [menuOpen]);
   const loadId = useRef(0);
+  const loadClock = useRef<LoadClock>({});
   /** Company names seen this session, so imported rows can be matched by name. */
   const seenNames = useRef(new Map<string, string>());
 
@@ -119,6 +121,7 @@ export function App() {
     const symbols = symbolKey ? symbolKey.split(",") : [];
     const id = ++loadId.current;
     if (!symbols.length) return setRows([]);
+    loadClock.current = { ...loadClock.current, triedAt: Date.now(), busy: true };
     setLoading(true);
     setError(undefined);
     const CHUNK = 20;
@@ -135,11 +138,14 @@ export function App() {
         setRows((prev) => [...acc, ...prev.filter((r) => !fresh.has(r.quote.symbol) && wanted.has(r.quote.symbol))]);
       }
       setRows(acc);
-      setUpdated(new Date());
+      const now = new Date();
+      loadClock.current.loadedAt = now.getTime();
+      setUpdated(now);
     })()
       .catch((e: Error) => id === loadId.current && setError(e.message))
       .finally(() => {
         if (id === loadId.current) {
+          loadClock.current.busy = false;
           setLoading(false);
           setProgress(undefined);
         }
@@ -147,16 +153,23 @@ export function App() {
   }, [symbolKey]);
 
   useEffect(refresh, [refresh]);
+  useFreshQuotes(loadClock, refresh);
+  /** The current refresh, for a callback that waits for a save while the list changes under it. */
+  const latestRefresh = useRef(refresh);
+  useEffect(() => {
+    latestRefresh.current = refresh;
+  }, [refresh]);
 
   useEffect(() => {
-    for (const r of rows) if (!r.error && r.quote.name) seenNames.current.set(r.quote.symbol, r.quote.name);
+    for (const r of rows) if (!r.error && !hasNoPrice(r) && r.quote.name) seenNames.current.set(r.quote.symbol, r.quote.name);
   }, [rows]);
 
   // Key-figure history for the score-change column, fetched once the list has loaded
   // (the server has just saved today's snapshot by then).
   const [snapshots, setSnapshots] = useState<Record<string, Snapshot[]>>();
   useEffect(() => {
-    const symbols = rows.filter((r) => !r.error).map((r) => r.quote.symbol);
+    // Without a price nothing is saved, so an old history would pass for a recent change.
+    const symbols = rows.filter((r) => !r.error && !hasNoPrice(r)).map((r) => r.quote.symbol);
     if (!symbols.length) return;
     let alive = true;
     api
@@ -428,9 +441,11 @@ export function App() {
                 name={fixMeta?.name}
                 country={fixMeta?.country}
                 onClose={() => setFixing(undefined)}
-                onPick={(sym) => {
+                onPick={async (sym) => {
                   s.replaceSymbol(fixing, sym);
                   setFixing(undefined);
+                  // Imported figures move to the new ticker, and the server reads them from the saved store.
+                  if (await s.flush()) latestRefresh.current();
                 }}
               />
             )}
@@ -485,7 +500,7 @@ export function App() {
         <footer className="muted">
           {/* The header has no room for the provider badge on a phone. */}
           {provider && !IS_DEMO && <span className="provider-note">Data: {provider} · </span>}
-          {updated && `Updated ${updated.toLocaleTimeString("en-GB")} · `}
+          {updated && `${updatedLabel(updated)} · `}
           Free data may be delayed. Not investment advice.
           {IS_DEMO && " Visits to this demo are counted anonymously, without cookies."}
         </footer>

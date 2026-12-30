@@ -7,7 +7,7 @@ import { isImportSource } from "../shared/importMerge";
 import { CORE_SCORECARD_IDS, SCORECARDS, paysDividend, score, scoreBand, skipsCard, treble, type ScoreOptions, type Scorecard } from "../shared/scoring";
 import type { FundamentalKey, StockMeta, WatchlistRow } from "../shared/types";
 import { HorseIcon, investmentRank } from "./components/HorseIcon";
-import { explainChange, snapshotBefore, treblePeriods, type Snapshot, type TreblePeriod } from "../shared/scoreHistory";
+import { coversPeriod, explainChange, snapshotBefore, treblePeriods, type Snapshot, type TreblePeriod } from "../shared/scoreHistory";
 import { fmtBig, fmtNum, fmtPct, sameCurrency, toBase, tone } from "./format";
 
 export interface Ctx {
@@ -52,6 +52,9 @@ export interface ColumnDef {
 const num = (v: number | null | undefined) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 export const metaOf = (r: WatchlistRow, ctx: Ctx) => ctx.stocks?.[r.quote.symbol.toUpperCase()];
 export const sourceOf = (r: WatchlistRow, ctx: Ctx) => ({ fundamentals: r.fundamentals, metrics: r.metrics, meta: metaOf(r, ctx) });
+
+/** A company no provider has a price for, shown on its imported key figures (the price is null after JSON). */
+export const hasNoPrice = (r: WatchlistRow): boolean => !r.error && !Number.isFinite(r.quote.price);
 
 /** What each traffic light says, for its tooltip and screen readers: the colour is never the only cue. */
 export const LIGHT_TEXT: Record<Rating, string> = {
@@ -239,6 +242,9 @@ export const treblePeriodsOf = (r: WatchlistRow, ctx: Ctx): TreblePeriod[] =>
 /** "12 Nov" */
 export const shortDate = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
+/** "12 Nov 2026" */
+export const longDate = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
 /** Names of the core scorecards for a sentence: "Health, Quality & valuation and Dividend" (Swedish with the switch on SV). */
 export const coreNames = (ctx: Ctx, cards = coreCards(ctx)): string => {
   const names = cards.map((c) => scorecardName(c));
@@ -285,16 +291,28 @@ export const trendName = (days: number) => `Score change, ${TREND_LONG[days] ?? 
 /** The scorecard the change column follows: the list's lens, else Sundhet. */
 const trendCard = (ctx: Ctx) => ctx.scorecards.find((c) => c.id === ctx.lensId) ?? ctx.scorecards[0];
 
-/** How the lens score moved over the chosen period, from the stored key figures. */
+/** How the lens score moved over the chosen period, from the stored key figures; null until they reach back that far. */
 function trendOf(r: WatchlistRow, ctx: Ctx) {
   const snaps = ctx.snapshots?.[r.quote.symbol];
-  if (!snaps || snaps.length < 2) return null;
+  if (!snaps || !coversPeriod(snaps, ctx.trendDays)) return null;
   const i = snapshotBefore(snaps, ctx.trendDays);
   if (i < 0 || i === snaps.length - 1) return null;
   const card = trendCard(ctx);
   const change = explainChange(card, snaps[i], snaps[snaps.length - 1], metaOf(r, ctx), ctx.scoring);
   if (change.from.pct == null || change.to.pct == null) return null;
   return { delta: change.to.pct - change.from.pct, change, card };
+}
+
+/** Why a row has no score change. */
+function noTrendText(r: WatchlistRow, ctx: Ctx): string {
+  if (r.error || hasNoPrice(r)) return "No price, so no score history is saved";
+  if (!ctx.snapshots) return "Loading history…";
+  const snaps = ctx.snapshots[r.quote.symbol];
+  if (!snaps?.length) return "No history yet";
+  const period = TREND_LONG[ctx.trendDays] ?? `${ctx.trendDays} days`;
+  return coversPeriod(snaps, ctx.trendDays)
+    ? `Too little data for a score now or ${period} ago`
+    : `History since ${longDate(snaps[0].d)}: a change over ${period} can't be shown yet`;
 }
 
 const trendCol: ColumnDef = {
@@ -310,12 +328,12 @@ const trendCol: ColumnDef = {
   value: (r, ctx) => trendOf(r, ctx)?.delta ?? null,
   render: (r, ctx) => {
     const t = trendOf(r, ctx);
-    if (!t) return <span className="muted" title={ctx.snapshots ? "Not enough history yet" : "Loading history…"}>–</span>;
+    if (!t) return <span className="muted" title={noTrendText(r, ctx)}>–</span>;
     const top = t.change.changes
       .filter((c) => Math.abs(c.effect) >= 0.5)
       .slice(0, 3)
       .map((c) => `${criterionName(c.criterion)}: ${formatMetric(c.criterion.metric, c.from)} → ${formatMetric(c.criterion.metric, c.to)}`);
-    const tip = `${scorecardName(t.card)}, ${trendLabel(ctx.trendDays)}: ${t.change.from.pct} → ${t.change.to.pct}${top.length ? "\n" + top.join("\n") : ""}`;
+    const tip = `${scorecardName(t.card)}, since ${longDate(t.change.from.d)}: ${t.change.from.pct} → ${t.change.to.pct}${top.length ? "\n" + top.join("\n") : ""}`;
     return (
       <span className={`trend-cell ${t.delta > 0 ? "pos" : t.delta < 0 ? "neg" : "muted"}`} title={tip}>
         {t.delta > 0 ? "▲ +" : t.delta < 0 ? "▼ −" : "± "}
@@ -460,7 +478,7 @@ const AFTER_SCORES: ColumnDef[] = [
       return (
         <div className="dual">
           <span>{base != null ? fmtBig(base) : fmtBig(cap)}</span>
-          {!sameCurrency(r.quote.currency, baseCurrency) && cap != null && (
+          {r.quote.currency && !sameCurrency(r.quote.currency, baseCurrency) && cap != null && (
             <small>
               {fmtBig(cap)} {r.quote.currency}
             </small>

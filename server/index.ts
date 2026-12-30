@@ -3,7 +3,7 @@ import express from "express";
 import fs from "node:fs";
 import path from "node:path";
 import { computeMetrics, emptyMetrics } from "../shared/analysis";
-import { DEFAULT_IMPORT_MAX_AGE_DAYS, mergeImported, type Merged } from "../shared/importMerge";
+import { DEFAULT_IMPORT_MAX_AGE_DAYS, blankQuote, hasImported, mergeImported, type Merged } from "../shared/importMerge";
 import {
   FUNDAMENTAL_KEYS,
   type FundamentalKey,
@@ -172,19 +172,22 @@ app.get("/api/watchlist", async (req, res) => {
   const [store] = await Promise.all([readStore(), prefetchQuotes(symbols)]);
   const maxAge = store?.settings?.importMaxAgeDays ?? DEFAULT_IMPORT_MAX_AGE_DAYS;
   const rows = await mapLimit(symbols, 6, async (symbol): Promise<WatchlistRow> => {
+    const imported = store?.imported?.[symbol];
     try {
-      const q = await quote(symbol);
+      const q = await quote(symbol).catch((err: unknown) => {
+        if (hasImported(imported)) return blankQuote(symbol);
+        throw err;
+      });
       const [h, f, rate] = await Promise.all([
         // 5 years so Sharpe can use three; every other metric looks at the last year at most.
         history(symbol, "5y").catch(() => []),
-        fundamentals(symbol, q, store?.imported?.[symbol], maxAge),
+        fundamentals(symbol, q, imported, maxAge),
         fx.rate(q.currency),
       ]);
       const metrics = h.length ? computeMetrics(h, RISK_FREE) : emptyMetrics;
       return { quote: q, metrics, fx: rate, fundamentals: f.fundamentals, sources: f.sources };
     } catch (err) {
-      const blank: Quote = { symbol, name: symbol, currency: "", price: NaN, change: NaN, changePct: NaN };
-      return { quote: blank, metrics: emptyMetrics, fx: null, fundamentals: {}, error: (err as Error).message };
+      return { quote: blankQuote(symbol), metrics: emptyMetrics, fx: null, fundamentals: {}, error: (err as Error).message };
     }
   });
   res.json(rows);

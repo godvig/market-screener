@@ -4,7 +4,7 @@ import { paysDividend, scoreBand, score, skipsCard } from "../../shared/scoring"
 import type { Candle, HistoryRange, StockMeta, WatchlistRow } from "../../shared/types";
 import type { TreblePeriod } from "../../shared/scoreHistory";
 import { api } from "../api";
-import { COLUMNS, SKIPPED_TITLE, TREND_COL, coreCards, coreNames, isTreble, metaOf, shortDate, sourceOf, treblePeriodsOf, type Ctx } from "../columns";
+import { COLUMNS, SKIPPED_TITLE, TREND_COL, coreCards, coreNames, hasNoPrice, isTreble, metaOf, shortDate, sourceOf, treblePeriodsOf, type Ctx } from "../columns";
 import { fmtBig, fmtNum, fmtPct, sameCurrency, toBase, tone } from "../format";
 import { HorseIcon } from "./HorseIcon";
 import { PriceChart } from "./PriceChart";
@@ -158,13 +158,17 @@ export function DetailPanel({ row, ctx, listName, peers, lensId, prev, next, onB
             {(meta?.sector || meta?.niche || meta?.country) && (
               <div className="muted small">{[meta?.sector, meta?.niche, meta?.country].filter((x) => x && x !== "-").join(" · ")}</div>
             )}
-            <div className="price">
-              {fmtNum(q.price)} {q.currency}{" "}
-              <span className={tone(q.change)}>
-                {q.change > 0 ? "+" : ""}
-                {fmtNum(q.change)} ({fmtPct(q.changePct, 2)})
-              </span>
-            </div>
+            {hasNoPrice(row) ? (
+              <div className="muted">No price: the data provider has none for this ticker. Key figures and scores come from your imported file.</div>
+            ) : (
+              <div className="price">
+                {fmtNum(q.price)} {q.currency}{" "}
+                <span className={tone(q.change)}>
+                  {q.change > 0 ? "+" : ""}
+                  {fmtNum(q.change)} ({fmtPct(q.changePct, 2)})
+                </span>
+              </div>
+            )}
             {foreign && (
               <div className="muted">
                 ≈ {fmtNum(toBase(q.price, fx))} {baseCurrency}
@@ -237,7 +241,7 @@ export function DetailPanel({ row, ctx, listName, peers, lensId, prev, next, onB
             <div className="ranges">
               <RangePicker label="Price chart period" options={PRICE_RANGES} value={range} onChange={setRange} />
             </div>
-            {error ? <p className="neg">{error}</p> : candles ? <PriceChart candles={candles} /> : <div className="chart loading">Loading…</div>}
+            {error ? <p className={hasNoPrice(row) ? "muted" : "neg"}>{hasNoPrice(row) ? "No price history to chart." : error}</p> : candles ? <PriceChart candles={candles} /> : <div className="chart loading">Loading…</div>}
             <dl className="stats">
               {overview.map(([k, v, cls]) => (
                 <div key={k}>

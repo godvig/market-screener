@@ -33,7 +33,11 @@ function compact<T extends object>(o: T): Partial<T> {
 
 export const today = (now = new Date()) => now.toISOString().slice(0, 10);
 
-/** The figures of a loaded row as a snapshot; null for rows that failed to load. */
+/**
+ * The figures of a loaded row as a snapshot; null for rows that failed to load.
+ * Also for a row without a price: a quote that is only missing for a while must
+ * not replace a complete snapshot from earlier the same day.
+ */
 export function snapshotOf(row: WatchlistRow, day = today()): Snapshot | null {
   if (row.error || !Number.isFinite(row.quote.price)) return null;
   const f = compact(row.fundamentals) as Fundamentals;
@@ -120,6 +124,10 @@ export function snapshotBefore(snaps: Snapshot[], days: number): number {
   for (let i = snaps.length - 1; i >= 0; i--) if (dayNum(snaps[i].d) <= target) return i;
   return 0;
 }
+
+/** True when the history reaches back at least `days` from its newest day. */
+export const coversPeriod = (snaps: Snapshot[], days: number): boolean =>
+  snaps.length > 0 && dayNum(snaps[snaps.length - 1].d) - dayNum(snaps[0].d) >= days;
 
 /** Validates snapshots read from disk or a request. */
 export function parseSnapshots(input: unknown): Snapshot[] {

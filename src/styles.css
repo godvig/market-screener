@@ -231,6 +231,8 @@ th.left, td.left { text-align: left; }
 .progress { font-size: 13px; color: var(--accent); }
 .name.err { color: var(--neg); }
 .name.err .link { font-size: 12px; margin-left: 4px; }
+.name .no-price { margin-left: 6px; }
+.sym-name .no-price { margin-right: 5px; }
 
 /* Stock view: tabs, mini scores, breakdown, info */
 .detail-head { align-items: flex-start; }
