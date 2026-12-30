@@ -2,7 +2,7 @@
 // data folder: where it listens, the revision check over HTTP, and that a
 // busy port makes it fail instead of moving.
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -112,6 +112,21 @@ describe("the server", () => {
     expect(bad.error).toContain("No quote for BAD.XX");
     expect(bad.fundamentals).toEqual({});
     expect(fine.quote.price).toBeGreaterThan(0);
+  });
+
+  it("copies the lists first when a restore asks for it, however recent the last copy is", async () => {
+    const folder = path.join(dataDir, "backups");
+    const save = async (name: string, query = "") => {
+      const rev = (await fetch(url("/api/store"))).headers.get("ETag")!;
+      return fetch(url(`/api/store${query}`), { method: "PUT", headers: { "Content-Type": "application/json", "If-Match": rev }, body: JSON.stringify(lists(name)) });
+    };
+    await save("Before");
+    await save("Just edited");
+    const before = await readdir(folder);
+    expect((await save("Restored", "?backup=now")).status).toBe(200);
+    const added = (await readdir(folder)).filter((n) => !before.includes(n));
+    expect(added).toHaveLength(1);
+    expect(JSON.parse(await readFile(path.join(folder, added[0]), "utf8")).lists[0].name).toBe("Just edited");
   });
 
   it("fails on a busy port instead of moving to another", async () => {

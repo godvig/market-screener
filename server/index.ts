@@ -119,6 +119,8 @@ app.get("/api/health", (_req, res) => {
 // The store's revision travels as an ETag: GET hands it out, PUT must send it
 // back in If-Match. A PUT based on an older revision gets 409 and the current
 // store, so a phone and a computer can't silently overwrite each other.
+// PUT /api/store?backup=now (a restore) copies the current file to
+// data/backups/ first, however recent the last copy is, or fails.
 
 app.get("/api/store", async (_req, res) => {
   try {
@@ -142,7 +144,7 @@ app.put("/api/store", async (req, res) => {
     return void res.status(400).json({ error: (err as Error).message });
   }
   try {
-    const result = await saveStore(store, baseRev);
+    const result = await saveStore(store, baseRev, { backupNow: req.query.backup === "now" });
     if (!result.saved) return void res.status(409).set("ETag", etag(result.current.rev)).json(result.current.store);
     res.set("ETag", etag(result.rev)).json(result.store);
   } catch (err) {

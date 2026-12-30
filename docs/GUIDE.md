@@ -4,7 +4,7 @@ The details behind the [README](../README.md): every feature, the scorecards, im
 
 ## All features
 
-- **Sidebar with categories.** Group watchlists into categories, drag lists between categories and drag categories to reorder them. Double-click to rename. Everything is saved on the server in `data/store.json`, with rolling backups in `data/backups/` (at most one per ten minutes, the newest 20) and a copy in the browser for recovery. Two devices can share the lists: if one saves on top of a change it hasn't seen, it gets the other's version and the note *Updated on another device, reloaded* instead of overwriting it. If the server can't be reached when the app opens, it says so and saves nothing. Export/import lists as JSON
+- **Sidebar with categories.** Group watchlists into categories, drag lists between categories and drag categories to reorder them. Double-click to rename. Everything is saved on the server in `data/store.json`, with rolling backups in `data/backups/` (at most one per ten minutes, the newest 20) and a copy in the browser for recovery. Two devices can share the lists: if one saves on top of a change it hasn't seen, it gets the other's version and the note *Updated on another device, reloaded* instead of overwriting it. If the server can't be reached when the app opens, it says so and saves nothing. Export/import lists as JSON, or [back up everything](#backing-up-everything) in one file
 - **Scorecards.** Nine scoring models (Sundhet with two weight profiles, Kvalitet & värdering, Key Metrics, Utdelning, Utdelningspoäng, Tillväxt, Tillväxt graderad, Egen bedömning) shown as sortable 0–100 columns, with a thin bar under each score when part of the scorecard lacks data (hover it for what is missing). Points are blended smoothly between tiers, and a score is only shown when enough of the scorecard has data. The stock page breaks every score down per criterion: value, tier and points
 - **Build your own scorecards.** Duplicate a preset or start fresh, then change criteria, thresholds, points and weights in the browser. A live ranking of the open list shows which stocks move up or down as you edit. Export a scorecard as a JSON file to share it, import someone else's. See [Your own scorecards](#your-own-scorecards)
 - **Why this score.** The stock page explains the score against the rest of the list: which criteria lift it above a typical stock in the list and which pull it down, in score points, with the list's median next to each value. "#2 of 6, +9 vs the list average" at a glance
@@ -160,6 +160,24 @@ Metrics, Swedish names, descriptions and traffic-light thresholds live in [`shar
 ```
 
 Categories are matched by name, and existing notes are never overwritten. Tickers that don't load show **Find ticker**, which searches by company name and swaps the ticker in every list. A company with imported key figures but no price keeps its row and scores and is marked **no price**; the mark opens the same search.
+
+## Backing up everything
+
+**Back up everything**, in the list menu (⋯), downloads `market-screener-backup-<date>.json`. **Restore from backup…** in the same menu replaces everything you have saved with the contents of such a file, after showing what is replaced.
+
+```json
+{
+  "format": "market-screener-backup",
+  "version": 1,
+  "exportedAt": "2026-12-30T14:20:00.000Z",
+  "store": { "version": 2, "groups": [], "lists": [], "columns": [], "stocks": {}, "settings": {}, "imported": {}, "importMappings": {}, "scorecards": [] }
+}
+```
+
+- **In the file:** what `data/store.json` holds, that is lists, categories, columns, notes, assessments, own scorecards, imported key figures and settings. Keep it private if it has imported figures: many providers don't allow sharing them.
+- **Not in the file:** the score history (`data/snapshots.json`; copy that file yourself if you move to another computer), theme and language (kept per browser), and API keys (in `.env`).
+- **A file is taken whole or not at all.** One that is damaged, or made by a newer version of the app, is refused with the reason.
+- **Undoing a restore:** the server copies the current lists to `data/backups/` right before it, and *Restore from backup…* takes those files too. The newest 20 copies are kept.
 
 ## Importing key figures (CSV / Excel)
 

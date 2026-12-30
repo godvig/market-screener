@@ -2,7 +2,7 @@
 // be asleep. A fake server with revisions stands in for /api/store.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UserStore } from "../shared/types";
-import { IMPORT_NOT_SAVED_NOTICE, RELOADED_NOTICE, StoreSync, type LocalCopy, type Remote, type SaveOutcome } from "./storeSync";
+import { BACKUP_RESTORED_NOTICE, IMPORT_NOT_SAVED_NOTICE, NOT_RESTORED_NOTICE, RELOADED_NOTICE, StoreSync, type LocalCopy, type Remote, type SaveOutcome } from "./storeSync";
 
 const store = (...names: string[]): UserStore => ({
   version: 2,
@@ -14,14 +14,14 @@ const addList = (name: string) => (s: UserStore): UserStore => ({ ...s, lists: [
 
 /** A server holding one store and a revision, like server/store.ts behind /api/store. */
 function fakeServer(initial: UserStore | null) {
-  const state = { store: initial, rev: 0, down: false, saves: [] as { store: UserStore; rev: string | null }[] };
+  const state = { store: initial, rev: 0, down: false, saves: [] as { store: UserStore; rev: string | null; backupNow?: boolean }[] };
   const getStore = vi.fn<Remote["getStore"]>(async () => {
     if (state.down) throw new Error("Failed to fetch");
     return { store: state.store, rev: `"${state.rev}"` };
   });
-  const saveStore = vi.fn<Remote["saveStore"]>(async (s, rev): Promise<SaveOutcome> => {
+  const saveStore = vi.fn<Remote["saveStore"]>(async (s, rev, opts): Promise<SaveOutcome> => {
     if (state.down) throw new Error("Failed to fetch");
-    state.saves.push({ store: s, rev });
+    state.saves.push({ store: s, rev, ...opts });
     if (rev !== `"${state.rev}"`) return { status: "conflict", store: state.store, rev: `"${state.rev}"` };
     state.store = s;
     state.rev++;
@@ -351,5 +351,53 @@ describe("this browser's copy", () => {
     expect(local.writes).toBe(0);
     sync.update(addList("Mine"));
     expect(names(local.copy)).toEqual(["Demo", "Mine"]);
+  });
+});
+
+describe("restoring from a backup file", () => {
+  it("saves what is waiting first, so the server's copy has it, then replaces everything", async () => {
+    const server = fakeServer(store("Now"));
+    const local = fakeLocal();
+    const sync = new StoreSync(server.remote, local, starter);
+    await sync.load();
+    sync.update(addList("Just added"));
+    expect(await sync.restoreBackup(store("Backup"))).toEqual({ status: "restored" });
+    expect(server.saves.map((x) => [names(x.store), x.backupNow])).toEqual([[["Now", "Just added"], undefined], [["Backup"], true]]);
+    expect(sync.getState()).toMatchObject({ notice: BACKUP_RESTORED_NOTICE, offerRestore: false });
+    expect(names(sync.getState().store)).toEqual(["Backup"]);
+    expect(names(local.copy)).toEqual(["Backup"]); // in the demo this copy is the store
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(server.saves).toHaveLength(2);
+    // The next change is based on the restored revision.
+    sync.update(addList("More"));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(names(server.store)).toEqual(["Backup", "More"]);
+  });
+
+  it("restores nothing when another device has saved, and says so", async () => {
+    for (const waiting of [false, true]) {
+      const server = fakeServer(store("Now"));
+      const sync = new StoreSync(server.remote, fakeLocal(), starter);
+      await sync.load();
+      server.elsewhere(store("Phone"));
+      if (waiting) sync.update(addList("Just added"));
+      expect(await sync.restoreBackup(store("Backup"))).toEqual({ status: "conflict" });
+      expect(names(server.store)).toEqual(["Phone"]);
+      expect(names(sync.getState().store)).toEqual(["Phone"]);
+      expect(sync.getState().notice).toBe(NOT_RESTORED_NOTICE);
+    }
+  });
+
+  it("keeps what is shown when the server can't be reached, and hands back the reason", async () => {
+    const server = fakeServer(store("Now"));
+    const sync = new StoreSync(server.remote, fakeLocal(), starter);
+    expect((await sync.restoreBackup(store("Backup"))).status).toBe("failed"); // nothing loaded yet
+    await sync.load();
+    server.down = true;
+    expect(await sync.restoreBackup(store("Backup"))).toEqual({ status: "failed", error: "Failed to fetch" });
+    expect(names(sync.getState().store)).toEqual(["Now"]);
+    server.down = false;
+    await sync.refresh();
+    expect(names(server.store)).toEqual(["Now"]); // not sent later on its own
   });
 });

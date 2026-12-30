@@ -372,6 +372,14 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 button.primary:disabled { opacity: 0.5; }
 .danger-link { color: var(--neg) !important; }
 
+/* ---- restore from backup ---- */
+.restore-dialog { width: min(560px, 100%); }
+.restore-dialog .modal-head .small { overflow-wrap: anywhere; }
+.restore-dialog table { width: 100%; margin: 12px 0; }
+.restore-dialog th, .restore-dialog td { padding: 6px 8px; text-align: right; }
+.restore-dialog th:first-child, .restore-dialog td:first-child { text-align: left; }
+.restore-dialog td:first-child { white-space: normal; }
+
 .steps { display: flex; gap: 6px; list-style: none; margin: 0 0 0 24px; padding: 0; }
 .steps li button.link { font-size: 13px; padding: 4px 10px; border-radius: 999px; color: var(--muted); }
 .steps li.active button.link { background: var(--row-hover); color: var(--accent); font-weight: 600; }

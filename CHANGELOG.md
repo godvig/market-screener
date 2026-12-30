@@ -2,6 +2,14 @@
 
 Notable changes, newest first.
 
+## 2026-12-30 – A real backup
+
+- **Back up everything** (list menu ⋯) downloads one JSON file with all you have saved: lists with their categories and *Rank by*, columns, notes, own assessments, own scorecards, imported key figures with their column mappings, and settings. *Export all lists* is still there for sharing lists.
+- **Restore from backup…** replaces everything with such a file. It first shows how much there is now and in the backup, and asks. A file that is not a backup, comes from a newer version or can't be read in full is refused with the reason, and nothing changes. If another device saved in the meantime, nothing is restored and its lists are shown.
+- **The way back:** before a restore the server always copies the current lists to `data/backups/`, however recent the last copy is, and refuses to restore if it can't (`PUT /api/store?backup=now`). *Restore from backup…* also takes the files in that folder.
+- **Import** used to add a backup's lists once more. It now says where to restore it instead.
+- The score history (`data/snapshots.json`) is not part of a backup. A restore leaves it as it is.
+
 ## 2026-12-30 – Numbers you can trust
 
 - **Quotes stay fresh.** While the app is in view the quotes are fetched again when they are 15 minutes old. They are also fetched when you come back to the app or the network returns, unless they are less than a minute old (the server would only answer from its cache). When the last update was not today, the footer shows its date: *Updated 29 Dec, 21:56:52*.

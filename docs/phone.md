@@ -73,4 +73,4 @@ Every save says which version of the lists it was based on (a revision number, `
 
 When you come back to the app (switch to it, unlock the phone), it fetches the lists again if nothing is waiting to be saved, so you usually see the other device's changes before you edit.
 
-Before every save the server keeps a copy of the previous file in `data/backups/` (at most one per ten minutes, the newest 20).
+Before every save the server keeps a copy of the previous file in `data/backups/` (at most one per ten minutes, the newest 20). Before *Restore from backup…* it always makes one. The same menu takes these copies back.

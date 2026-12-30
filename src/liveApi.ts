@@ -31,9 +31,12 @@ export const liveApi = {
     if (!rev) throw new Error("The server sent no revision (ETag). Is something between this device and the server removing it?");
     return { store: body as UserStore | null, rev };
   },
-  /** Saves on top of revision `rev`; a 409 means another device saved first and returns what it saved. */
-  saveStore: async (store: UserStore, rev: string | null): Promise<SaveOutcome> => {
-    const res = await fetch("/api/store", {
+  /**
+   * Saves on top of revision `rev`; a 409 means another device saved first and returns what it saved.
+   * With `backupNow` the server first copies what it has, or refuses.
+   */
+  saveStore: async (store: UserStore, rev: string | null, { backupNow = false } = {}): Promise<SaveOutcome> => {
+    const res = await fetch(backupNow ? "/api/store?backup=now" : "/api/store", {
       method: "PUT",
       headers: { "Content-Type": "application/json", ...(rev ? { "If-Match": rev } : {}) },
       body: JSON.stringify(store),

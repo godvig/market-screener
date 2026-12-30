@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from "react";
+import { backupHint, parseBackup, toBackup, type Backup } from "../../shared/backup";
 import { decodeText, readTable } from "../../shared/importFile";
 import type { Cell } from "../../shared/importParse";
-import type { ListGroup, Watchlist } from "../../shared/types";
+import type { ListGroup, UserStore, Watchlist } from "../../shared/types";
 import { IS_DEMO } from "../api";
+import { downloadJson } from "../download";
 import { isImportBundle, type ImportBundle } from "../useStore";
 
 interface Props {
   list: Watchlist;
   group?: ListGroup;
   canDelete: boolean;
-  allLists: Watchlist[];
+  /** Everything saved: the lists for the export, the rest for a backup. */
+  store: UserStore;
   onRename: (name: string) => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -17,16 +20,19 @@ interface Props {
   onImportBundle: (bundle: ImportBundle) => void;
   /** A CSV/XLSX table of key figures, for the import dialog. */
   onImportTable: (fileName: string, table: Cell[][]) => void;
+  /** A valid backup file was chosen: ask before restoring it. */
+  onRestoreBackup: (fileName: string, backup: Backup) => void;
 }
 
 /** Title and actions for the open watchlist. */
-export function ListHeader({ list, group, canDelete, allLists, onRename, onDuplicate, onDelete, onImport, onImportBundle, onImportTable }: Props) {
+export function ListHeader({ list, group, canDelete, store, onRename, onDuplicate, onDelete, onImport, onImportBundle, onImportTable, onRestoreBackup }: Props) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [confirm, setConfirm] = useState(false);
   const [menu, setMenu] = useState(false);
   const [importError, setImportError] = useState<string>();
   const fileInput = useRef<HTMLInputElement>(null);
+  const backupInput = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const finish = () => {
@@ -34,13 +40,24 @@ export function ListHeader({ list, group, canDelete, allLists, onRename, onDupli
     setEditing(false);
   };
 
-  const exportLists = () => {
-    const blob = new Blob([JSON.stringify(allLists, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `watchlists-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+  const exportLists = () => downloadJson("watchlists", store.lists);
+
+  const backUp = () => {
+    try {
+      downloadJson("market-screener-backup", toBackup(store));
+      setImportError(undefined);
+    } catch (e) {
+      setImportError(`No backup was made: ${(e as Error).message}`);
+    }
+  };
+
+  const openBackup = async (file: File) => {
+    try {
+      onRestoreBackup(file.name, parseBackup(decodeText(new Uint8Array(await file.arrayBuffer())), file.name));
+      setImportError(undefined);
+    } catch (e) {
+      setImportError((e as Error).message);
+    }
   };
 
   /** JSON = lists or an import bundle; anything else is a table of key figures (CSV, XLSX…), told apart by content. */
@@ -56,6 +73,8 @@ export function ListHeader({ list, group, canDelete, allLists, onRename, onDupli
         return;
       }
       const data = JSON.parse(decodeText(bytes));
+      const hint = backupHint(data);
+      if (hint) throw new Error(hint);
       if (isImportBundle(data)) {
         onImportBundle(data);
         setImportError(undefined);
@@ -74,11 +93,13 @@ export function ListHeader({ list, group, canDelete, allLists, onRename, onDupli
   const startRename = () => (setDraft(list.name), setEditing(true));
   const openFile = () => fileInput.current?.click();
   /** The list menu. `key` is the keyboard shortcut, shown in the menu and active anywhere on the list page. */
-  const actions: { key: string; label: string; run: () => void; disabled?: boolean; title?: string }[] = [
+  const actions: { key?: string; label: string; run: () => void; disabled?: boolean; title?: string }[] = [
     { key: "R", label: "Rename", run: startRename },
     { key: "C", label: "Make a copy", run: onDuplicate },
-    { key: "E", label: "Export all lists", run: exportLists, title: "Download all lists as a JSON file" },
+    { key: "E", label: "Export all lists", run: exportLists, title: "Download the lists as a JSON file, to share or import elsewhere. For everything you have saved, use Back up everything" },
     { key: "I", label: "Import…", run: openFile, title: "Lists from a JSON file, or key figures from a CSV/Excel file (e.g. a Börsdata screener export)" },
+    { label: "Back up everything", run: backUp, title: "Download one file with your lists, categories, notes, assessments, scorecards, imported figures, columns and settings" },
+    { label: "Restore from backup…", run: () => backupInput.current?.click(), title: "Replace everything with a backup file. You see what is replaced before anything happens" },
     { key: "D", label: "Delete list…", run: () => setConfirm(true), disabled: !canDelete, title: canDelete ? undefined : "You need at least one list" },
   ];
   const latest = useRef({ actions, confirm, editing });
@@ -188,7 +209,7 @@ export function ListHeader({ list, group, canDelete, allLists, onRename, onDupli
               <div className="action-menu" role="menu" aria-label="List actions">
                 {actions.map((a) => (
                   <button
-                    key={a.key}
+                    key={a.label}
                     role="menuitem"
                     className={a.key === "D" ? "danger-item" : undefined}
                     disabled={a.disabled}
@@ -199,7 +220,7 @@ export function ListHeader({ list, group, canDelete, allLists, onRename, onDupli
                     }}
                   >
                     <span>{a.label}</span>
-                    <kbd>{a.key}</kbd>
+                    {a.key && <kbd>{a.key}</kbd>}
                   </button>
                 ))}
               </div>
@@ -214,6 +235,18 @@ export function ListHeader({ list, group, canDelete, allLists, onRename, onDupli
           onChange={(e) => {
             const f = e.target.files?.[0];
             if (f) importFile(f);
+            e.target.value = "";
+          }}
+        />
+        <input
+          ref={backupInput}
+          type="file"
+          accept="application/json,.json"
+          hidden
+          aria-label="Backup file"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void openBackup(f);
             e.target.value = "";
           }}
         />

@@ -198,6 +198,35 @@ describe("backups that can't be made", () => {
   });
 });
 
+describe("a save that must have a backup, as a restore does", () => {
+  it("copies the file however recent the last backup is, and refuses to save without a copy", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "ms-store-"));
+    let clock = Date.UTC(2026, 11, 30, 12);
+    const newest = async (s: ReturnType<typeof storeAt>) => JSON.parse(await readFile(path.join(s.backups, (await readdir(s.backups)).sort().at(-1)!), "utf8")).lists[0].name;
+    try {
+      const s = storeAt(dir, () => new Date(clock));
+      expect((await s.save(list("v1"), 0, { backupNow: true })).saved).toBe(true); // nothing there to copy
+      await s.save(list("v2"), 1);
+      clock += 60_000;
+      await s.save(list("v3"), 2); // too soon for the usual backup
+      expect(await newest(s)).toBe("v1");
+      clock += 60_000;
+      // A refused save makes no copy.
+      expect((await s.save(list("late"), 1, { backupNow: true })).saved).toBe(false);
+      expect(await newest(s)).toBe("v1");
+      expect((await s.save(list("restored"), 3, { backupNow: true })).saved).toBe(true);
+      expect(await newest(s)).toBe("v3");
+
+      await rm(s.backups, { recursive: true });
+      await writeFile(s.backups, "a file where the folder should be");
+      await expect(s.save(list("again"), 4, { backupNow: true })).rejects.toThrow("no backup copy");
+      expect(await s.read()).toMatchObject({ rev: 4, store: { lists: [{ name: "restored" }] } });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("If-Match", () => {
   it("reads a strong revision tag and nothing else", () => {
     expect(parseIfMatch('"0"')).toBe(0);

@@ -24,7 +24,8 @@ export type SaveOutcome =
 
 export interface Remote {
   getStore(): Promise<Loaded>;
-  saveStore(store: UserStore, rev: string | null): Promise<SaveOutcome>;
+  /** `backupNow`: the server must copy what it has before it saves, or refuse. */
+  saveStore(store: UserStore, rev: string | null, opts?: { backupNow?: boolean }): Promise<SaveOutcome>;
 }
 
 /** This browser's own copy, kept for recovery. */
@@ -35,8 +36,13 @@ export interface LocalCopy {
 
 export const RELOADED_NOTICE = "Updated on another device, reloaded";
 export const RESTORED_NOTICE = "Restored this device's copy";
+export const BACKUP_RESTORED_NOTICE = "Restored from the backup";
+/** After a conflict while restoring a backup: the other device's lists are shown, untouched. */
+export const NOT_RESTORED_NOTICE = "Another device saved first, so the backup was not restored. Look at the lists and try again.";
 /** After a conflict while saving an import: the other device's lists are shown and the import is gone. */
 export const IMPORT_NOT_SAVED_NOTICE = "Another device saved first; your import was not saved. Import the file again.";
+
+export type RestoreOutcome = { status: "restored" | "conflict" } | { status: "failed"; error: string };
 
 export interface SyncState {
   /** loading: the first load is running · unreachable: it failed, nothing is shown or saved · ready: working on the server's store */
@@ -250,6 +256,35 @@ export class StoreSync {
       this.set({ saveError: message(e) });
       return false;
     }
+  }
+
+  /**
+   * Replaces everything with a backup file's store. Only after the user has
+   * confirmed. What is waiting is saved first, so the copy the server makes
+   * before a restore has it. An error is handed back rather than kept as
+   * `saveError`: the backup is not sent again on its own.
+   */
+  async restoreBackup(store: UserStore): Promise<RestoreOutcome> {
+    if (this.state.status !== "ready") return { status: "failed", error: "The lists have not loaded yet" };
+    if (!(await this.flush(NOT_RESTORED_NOTICE))) {
+      return this.state.saveError ? { status: "failed", error: this.state.saveError } : { status: "conflict" };
+    }
+    let out: SaveOutcome;
+    try {
+      out = await this.remote.saveStore(store, this.rev, { backupNow: true });
+    } catch (e) {
+      return { status: "failed", error: message(e) };
+    }
+    if (out.status === "conflict") {
+      this.adopt(out, NOT_RESTORED_NOTICE);
+      return { status: "conflict" };
+    }
+    this.generation++;
+    this.rev = out.rev;
+    this.confirmed = store;
+    this.local.write(store); // in the demo this copy is the store
+    this.set({ store, saveError: undefined, offerRestore: false, notice: BACKUP_RESTORED_NOTICE });
+    return { status: "restored" };
   }
 
   dismissRestore() {

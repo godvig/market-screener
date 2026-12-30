@@ -147,6 +147,9 @@ export function useStore() {
     /** Replaces the server's lists with this browser's copy. Ask the user first. */
     restoreLocal: () => sync.restoreLocal(),
 
+    /** Replaces everything with a backup's store (see shared/backup.ts). Ask the user first. */
+    restoreBackup: (backup: UserStore) => sync.restoreBackup(backup),
+
     // --- lists ---
     createList(name: string, groupId?: string, symbols: string[] = []): string {
       const list: Watchlist = { id: newId(), name: name.trim() || "New list", symbols, ...(groupId ? { groupId } : {}) };
