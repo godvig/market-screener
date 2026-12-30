@@ -2,6 +2,14 @@
 
 Notable changes, newest first.
 
+## 2026-12-30 – Finding your way on a phone
+
+- **The title and the search field have room.** On the stock page, in the scorecard editor and in an empty list the phone's search field gets a row of its own, and the title is no longer cut to "M…". Below 480 px the data provider is named in the footer instead of in a badge next to the title.
+- **Naming a new list:** the phone's menu stays open until the name is confirmed with Enter, and the suggested name is selected, so typing replaces it. The same goes for a new category.
+- **Scroll position:** a stock and the scorecard editor open at the top, and going back returns to the same place in the list.
+- **Previous/next follow the table:** they step through the stocks in the order the list shows, with its sorting and filters, not in the order the stocks were added.
+- **Sorting and the treble filter stay** when you open a stock and go back, separately for each list, until the page is reloaded. They are not saved with the lists, so two devices don't collide over them. Picking another scorecard under *Rank by* still ranks the list anew.
+
 ## 2026-12-20 – On your phone's home screen
 
 - **Installable:** a web app manifest (*Market Screener*, with *Screener* under the icon), 192 and 512 px icons and a maskable one drawn from the favicon, and an Apple touch icon. Added to the home screen, the app opens full screen. The hosted demo has none of this and stays a plain web page.

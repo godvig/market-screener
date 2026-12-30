@@ -2,25 +2,30 @@ import { columnName } from "../metricNames";
 import {
   createColumnHelper,
   flexRender,
+  functionalUpdate,
   getCoreRowModel,
-  getFilteredRowModel,
-  getSortedRowModel,
   useReactTable,
-  type SortingState,
 } from "@tanstack/react-table";
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import type { WatchlistRow } from "../../shared/types";
-import { TREND_COL, columnCoverage, coreCards, coreNames, customOf, isTreble, metaOf, moveColumn, shortDate, treblePeriodsOf, visibleColumns, type Ctx } from "../columns";
+import { columnCoverage, coreCards, coreNames, isTreble, metaOf, moveColumn, shortDate, treblePeriodsOf, type Ctx } from "../columns";
 import { HorseIcon } from "./HorseIcon";
 import { shortcutBlocked } from "../keys";
-import { emptyFilterText, keepHighlight, matchesFilter, stepHighlight } from "../search";
+import { nameOf, tableColumns, type ListView } from "../listView";
+import { emptyFilterText, keepHighlight, stepHighlight } from "../search";
 
 const col = createColumnHelper<WatchlistRow>();
 
 interface Props {
+  /** Every row of the list. */
   rows: WatchlistRow[];
+  /** The rows to show, sorted and filtered (shownRows). */
+  shown: WatchlistRow[];
+  /** The list's sorting and treble filter. They live in App: the table is gone while a stock is open. */
+  view: ListView;
+  onView: (patch: Partial<ListView>) => void;
   ctx: Ctx;
-  /** Text from the search field: only rows whose symbol or name contains it are shown. */
+  /** Text from the search field, already applied to `shown`. */
   filter: string;
   /** Empties the search field, from the "nothing matches" state. */
   onClearFilter?: () => void;
@@ -39,8 +44,6 @@ interface Props {
   onOpen: (symbol: string) => void;
   onRemove: (symbol: string) => void;
   onFix: (symbol: string) => void;
-  /** Scorecard the list is ranked by: the table sorts by it and always shows its column. */
-  lensId?: string;
 }
 
 /** The first two columns stay put: they cannot be dragged and they stay visible when scrolling sideways. */
@@ -58,14 +61,12 @@ interface ColMeta {
   coverage?: number | null;
 }
 
-export function WatchlistTable({ rows, ctx, filter, onClearFilter, search, justAdded, onJustAddedShown, columnIds, onColumns, toolbar, progress, onOpen, onRemove, onFix, lensId }: Props) {
-  const lensCol = lensId ? `score.${lensId}` : undefined;
-  const [sorting, setSorting] = useState<SortingState>(() => (lensCol ? [{ id: lensCol, desc: true }] : []));
-  // Picking another lens (or opening another list) re-ranks by it.
-  useEffect(() => setSorting(lensCol ? [{ id: lensCol, desc: true }] : []), [lensCol]);
-  const [onlyTrebles, setOnlyTrebles] = useState(false);
+export function WatchlistTable({ rows, shown, view, onView, ctx, filter, onClearFilter, search, justAdded, onJustAddedShown, columnIds, onColumns, toolbar, progress, onOpen, onRemove, onFix }: Props) {
+  const { lensCol, sorting } = view;
   /** Rows green on all three core scorecards. */
   const trebles = useMemo(() => new Set(rows.filter((r) => isTreble(r, ctx)).map((r) => r.quote.symbol)), [rows, ctx]);
+  /** Off while there is no treble to show, as in shownRows. */
+  const onlyTrebles = view.onlyTrebles && trebles.size > 0;
   /** "Treble since 12 Nov. " per treble, from the saved history when there is one. */
   const sinceBySymbol = useMemo(() => {
     const out = new Map<string, string>();
@@ -80,14 +81,7 @@ export function WatchlistTable({ rows, ctx, filter, onClearFilter, search, justA
   const [dragId, setDragId] = useState<string | null>(null);
   const [drop, setDrop] = useState<{ id: string; after: boolean } | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const custom = useMemo(() => customOf(ctx.scorecards), [ctx.scorecards]);
-  const defs = useMemo(() => {
-    const visible = visibleColumns(columnIds, custom);
-    if (!lensCol) return visible;
-    // A ranked list leads with what it is ranked by: the lens score and its change, right after the name.
-    const pair = visibleColumns([lensCol, TREND_COL], custom);
-    return [...pair, ...visible.filter((d) => d.id !== lensCol && d.id !== TREND_COL)];
-  }, [columnIds, custom, lensCol]);
+  const defs = useMemo(() => tableColumns(columnIds, ctx, lensCol), [columnIds, ctx, lensCol]);
   // The divider marks where the extra key figures start. Once columns have been
   // dragged so that the two groups are mixed, there is no such place.
   const firstExtra = useMemo(() => {
@@ -197,8 +191,7 @@ export function WatchlistTable({ rows, ctx, filter, onClearFilter, search, justA
           );
         },
       }),
-      // Your own name for the company (e.g. from the spreadsheet) wins over the provider's.
-      col.accessor((r) => metaOf(r, ctx)?.name ?? r.quote.name, {
+      col.accessor((r) => nameOf(r, ctx), {
         id: "name",
         header: "Name",
         cell: (c) =>
@@ -223,13 +216,10 @@ export function WatchlistTable({ rows, ctx, filter, onClearFilter, search, justA
           ),
       }),
       ...defs.map((d) =>
-        // undefined (not null) so TanStack's sortUndefined keeps missing values last
         col.accessor((r) => d.value(r, ctx) ?? undefined, {
           id: d.id,
           header: d.header ? d.header(ctx) : columnName(d),
           meta: { title: d.srHeader ? `${d.srHeader(ctx)}. ${d.title ?? ""}` : d.title, srHeader: d.srHeader?.(ctx), lens: d.id === lensCol, divider: d.id === firstExtra, left: d.align === "left", coverage: coverage.get(d.id) } satisfies ColMeta,
-          sortingFn: "basic",
-          sortUndefined: "last",
           sortDescFirst: !d.ascFirst,
           cell: (c) => (d.render ? d.render(c.row.original, ctx) : String(c.getValue() ?? "–")),
         }),
@@ -255,27 +245,15 @@ export function WatchlistTable({ rows, ctx, filter, onClearFilter, search, justA
     [defs, ctx, firstExtra, coverage, onRemove, onFix, lensCol, trebles, trebleTitle, sinceBySymbol],
   );
 
-  // The table needs the same array between renders: a fresh one each time makes it re-render forever.
-  // A stock just added stays in sight even when it is not a treble.
-  const shown = useMemo(
-    () => (onlyTrebles ? rows.filter((r) => trebles.has(r.quote.symbol) || r.quote.symbol === justAdded) : rows),
-    [rows, onlyTrebles, trebles, justAdded],
-  );
-  // Leave the filter when the last treble drops out, so the table is never stuck empty.
-  useEffect(() => {
-    if (onlyTrebles && !trebles.size) setOnlyTrebles(false);
-  }, [onlyTrebles, trebles]);
-
   const table = useReactTable({
     data: shown,
     columns,
-    state: { sorting, globalFilter: filter.trim() },
-    onSortingChange: setSorting,
+    state: { sorting },
+    onSortingChange: (next) => onView({ sorting: functionalUpdate(next, sorting) }),
+    // `shown` is sorted already; the table only draws it and handles the clicks on the headers.
+    manualSorting: true,
     sortDescFirst: true,
-    globalFilterFn: (row, _id, value: string) => matchesFilter(row.original.quote.symbol, row.original.quote.name, value),
     getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
   });
 
   // Keyboard highlight: a stock, not a position, so it survives a sort or a new filter.
@@ -284,7 +262,11 @@ export function WatchlistTable({ rows, ctx, filter, onClearFilter, search, justA
   const [chosen, setChosen] = useState<string | null>(null);
   const highlight = keepHighlight(justAdded && visible.includes(justAdded) ? justAdded : chosen, visible);
   const rowEls = useRef(new Map<string, HTMLTableRowElement>());
+  /** Back from a stock page the highlight is an old one: the page returns to where it was instead. */
+  const lastHighlight = useRef(highlight);
   useEffect(() => {
+    if (highlight === lastHighlight.current) return;
+    lastHighlight.current = highlight;
     if (highlight) rowEls.current.get(highlight)?.scrollIntoView({ block: "nearest" });
   }, [highlight]);
   // ↑/↓ move the highlight, Enter opens it as a click would. Same guard as "/" and "?".
@@ -325,7 +307,7 @@ export function WatchlistTable({ rows, ctx, filter, onClearFilter, search, justA
           className={`treble-filter${onlyTrebles ? " active" : ""}`}
           aria-pressed={onlyTrebles}
           disabled={!trebles.size && !onlyTrebles}
-          onClick={() => setOnlyTrebles((v) => !v)}
+          onClick={() => onView({ onlyTrebles: !onlyTrebles })}
           title={trebles.size ? trebleTitle : `No treble in this list: none is green on ${coreNames(ctx)}.`}
         >
           <TrebleIcon />

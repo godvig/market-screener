@@ -778,6 +778,11 @@ tbody tr.treble:hover > td { background: color-mix(in srgb, var(--brass-soft) 75
   main:has(> .demo-banner) > header .badge { display: none; }
   main > header .theme-toggle { width: 32px; }
 }
+@media (max-width: 480px) {
+  /* The title needs the badge's room: the provider is named in the footer instead. */
+  main > header .badge { display: none; }
+  footer .provider-note { display: inline; }
+}
 @media (max-width: 380px) {
   main > header h1 { font-size: 16px; }
   main > header > button:not(.menu-btn, .theme-toggle) { padding-inline: 8px; }
@@ -867,13 +872,14 @@ button::after, summary::after {
 .table-empty p { margin: 0; color: var(--text); }
 .hits-none { margin: 0; padding: 8px 10px; font-size: 14px; color: var(--muted); }
 
-.refresh-icon { display: none; }
+.refresh-icon, .provider-note { display: none; }
 .toolbar-tools { display: flex; gap: 12px; align-items: center; }
 
 @media (max-width: 760px) {
   /* Header: Refresh becomes ↻, and every button gets its 44 px without the row wrapping. */
-  main > header { gap: 10px; flex-wrap: nowrap; }
-  main > header h1 { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* The title starts from 0 and takes what is left, so the buttons stay on its row; a search field gets the next one. */
+  main > header { gap: 10px; }
+  main > header h1 { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .refresh { width: 34px; height: 34px; padding: 0; flex: none; }
   .refresh-icon { display: inline; font-size: 18px; }
   .refresh-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

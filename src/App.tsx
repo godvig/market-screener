@@ -9,6 +9,7 @@ import type { Snapshot } from "../shared/scoreHistory";
 import type { WatchlistRow } from "../shared/types";
 import { api, IS_DEMO } from "./api";
 import { shortcutBlocked } from "./keys";
+import { neighbours, shownRows, useListView } from "./listView";
 import { ColumnPicker } from "./components/ColumnPicker";
 import { DetailPanel } from "./components/DetailPanel";
 import { FixTicker } from "./components/FixTicker";
@@ -179,13 +180,12 @@ export function App() {
   const backToList = useCallback(() => listId && go(listId), [listId, go]);
   const openScorecard = useCallback((id: string) => listId && go(listId, undefined, true, id), [listId, go]);
 
-  // Rows in the list's own order, for prev/next in the stock view.
+  // Every stock in the list, whatever the table shows: what the open one is compared with.
   const ordered = useMemo(
     () => (list ? list.symbols.map((sym) => rows.find((r) => r.quote.symbol === sym)).filter((r): r is WatchlistRow => !!r) : []),
     [list, rows],
   );
-  const stockIndex = route.symbol ? ordered.findIndex((r) => r.quote.symbol === route.symbol) : -1;
-  const stockRow = stockIndex >= 0 ? ordered[stockIndex] : undefined;
+  const stockRow = route.symbol ? ordered.find((r) => r.quote.symbol === route.symbol) : undefined;
   const group = store?.groups.find((g) => g.id === list?.groupId);
   const ctx: Ctx = useMemo(
     () => ({
@@ -201,6 +201,15 @@ export function App() {
     }),
     [metricLang, baseCurrency, store?.stocks, store?.scorecards, list?.scorecardId, snapshots, store?.settings?.trendDays, store?.settings?.trafficLights, store?.settings?.smoothScoring, store?.settings?.minCoverage],
   );
+  const lensId = ctx.scorecards.some((c) => c.id === list?.scorecardId) ? list?.scorecardId : undefined;
+  const [view, setView] = useListView(listId, lensId && `score.${lensId}`);
+  // The rows as the table shows them, which is also the order of previous/next on the stock page.
+  // Memoised: the table re-renders forever if it gets a fresh array each time.
+  const shown = useMemo(
+    () => shownRows(rows, ctx, view, { filter: query, columnIds: store?.columns, justAdded, open: route.symbol }),
+    [rows, ctx, view, query, store?.columns, justAdded, route.symbol],
+  );
+  const step = route.symbol ? neighbours(shown, route.symbol) : {};
   const fixMeta = fixing ? store?.stocks?.[fixing] : undefined;
 
   const restoreLocal = () => {
@@ -236,6 +245,9 @@ export function App() {
           go(id);
           setMenuOpen(false);
         }}
+        // The menu holds the name field: it stays open until the name is confirmed.
+        onNewList={go}
+        onListNamed={() => setMenuOpen(false)}
         scorecardsOpen={route.scorecard != null}
         onOpenScorecards={() => {
           go(list.id, undefined, false, list.scorecardId ?? "");
@@ -337,8 +349,8 @@ export function App() {
               lensId={list.scorecardId}
               onMeta={(patch) => s.setMeta(stockRow.quote.symbol, patch)}
               onAssess={(k, v) => s.setAssessment(stockRow.quote.symbol, k, v)}
-              prev={ordered[stockIndex - 1]?.quote.symbol}
-              next={ordered[stockIndex + 1]?.quote.symbol}
+              prev={step.prev}
+              next={step.next}
               onBack={backToList}
               onNavigate={openStock}
             />
@@ -427,6 +439,9 @@ export function App() {
             ) : (
               <WatchlistTable
                 rows={rows}
+                shown={shown}
+                view={view}
+                onView={setView}
                 ctx={ctx}
                 filter={query}
                 onClearFilter={() => {
@@ -439,7 +454,6 @@ export function App() {
                 columnIds={store.columns}
                 onColumns={s.setColumns}
                 progress={progress}
-                lensId={ctx.scorecards.some((c) => c.id === list.scorecardId) ? list.scorecardId : undefined}
                 toolbar={
                   <>
                     <LensPicker
@@ -469,6 +483,8 @@ export function App() {
         )}
 
         <footer className="muted">
+          {/* The header has no room for the provider badge on a phone. */}
+          {provider && !IS_DEMO && <span className="provider-note">Data: {provider} · </span>}
           {updated && `Updated ${updated.toLocaleTimeString("en-GB")} · `}
           Free data may be delayed. Not investment advice.
           {IS_DEMO && " Visits to this demo are counted anonymously, without cookies."}
